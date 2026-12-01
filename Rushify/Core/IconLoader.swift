@@ -3,6 +3,7 @@ import UIKit
 
 /// Stock logos from `GET /api/icons/{symbol}.webp` (96x96 WebP, ~1 KB, cacheable for 30 days).
 ///
+/// The endpoint requires authentication (since 24 Nov): every request carries the session's Bearer token, never a cookie.
 /// `URLCache` on disk honours the server's Cache-Control (a logo is downloaded about once a month), `memory` keeps decoded
 /// images for scrolling lists, and `missing` remembers symbols the server has no logo for (404) for this process.
 /// Callers draw a letter badge when `image(for:)` returns nil.
@@ -13,12 +14,15 @@ final class IconLoader: @unchecked Sendable {
     private let lock = NSLock()
     private var missing = Set<String>()
     private static let maxBytes = 256_000
+    /// After a 503/429 no logo requests are made until this time (keeps a list of logos from hammering a busy server).
+    private var pausedUntil = Date.distantPast
+    var clock: () -> Date = Date.init
 
     init(session: SessionManager, urlSession: URLSession? = nil) {
         self.session = session
         memory.countLimit = 300
         if let urlSession { self.urlSession = urlSession } else {
-            let cfg = URLSessionConfiguration.default
+            let cfg = HTTPConfig.cookieFree()
             cfg.requestCachePolicy = .useProtocolCachePolicy
             cfg.timeoutIntervalForRequest = 15
             cfg.urlCache = URLCache(memoryCapacity: 2 * 1024 * 1024, diskCapacity: 20 * 1024 * 1024, directory: Self.cacheDirectory())
@@ -62,12 +66,23 @@ final class IconLoader: @unchecked Sendable {
 
     /// Raw WebP bytes, or nil when there is no logo (404, remembered) or the request failed (not remembered, retried later).
     func data(for symbol: String?) async -> Data? {
-        guard let k = Self.key(symbol), !isKnownMissing(k),
-              let server = session.current.serverUrl, let url = Self.url(server: server, key: k) else { return nil }
-        var req = URLRequest(url: url)   // public endpoint: deliberately no Authorization header
+        let state = session.current
+        guard let k = Self.key(symbol), !isKnownMissing(k), let token = state.token, !token.isEmpty,
+              let server = state.serverUrl, let url = Self.url(server: server, key: k) else { return nil }
+        lock.lock(); let paused = pausedUntil > clock(); lock.unlock()
+        if paused { return nil }
+        var req = URLRequest(url: url)
         req.setValue("image/webp", forHTTPHeaderField: "Accept")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpShouldHandleCookies = false
         guard let (data, response) = try? await urlSession.data(for: req), let http = response as? HTTPURLResponse else { return nil }
         if http.statusCode == 404 { lock.lock(); missing.insert(k); lock.unlock(); return nil }
+        if http.statusCode == 503 || http.statusCode == 429 {
+            let wait = HTTPConfig.retryAfter(http) ?? 2
+            lock.lock(); pausedUntil = clock().addingTimeInterval(wait); lock.unlock()
+            return nil
+        }
+        // 401: the session ended; the API client owns expiry, the badge is just shown. Not remembered as "no logo".
         guard (200..<300).contains(http.statusCode), data.count <= Self.maxBytes else { return nil }
         return data
     }
