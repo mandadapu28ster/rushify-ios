@@ -27,13 +27,13 @@ final class IconLoaderTests: XCTestCase {
         XCTAssertEqual(IconLoader.url(server: "https://h", key: "BRK-B")?.path, "/api/icons/BRK-B.webp")
     }
 
-    func testDownloadsFromThePublicEndpointWithoutAuth() async {
+    func testDownloadsWithTheBearerTokenAndNoCookies() async {
         MockURLProtocol.reset { _ in .init(body: self.webp, headers: ["Content-Type": "image/webp"]) }
         let data = await loader.data(for: "vod.l")
         XCTAssertEqual(data, webp)
         let req = MockURLProtocol.seen()[0]
         XCTAssertEqual(req.url?.path, "/api/icons/VOD.L.webp")
-        XCTAssertNil(req.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer jwt-token"); XCTAssertFalse(req.httpShouldHandleCookies)
     }
 
     func testRemembersNoLogoSoListsDoNotReAsk() async {
@@ -48,6 +48,28 @@ final class IconLoaderTests: XCTestCase {
         MockURLProtocol.reset { _ in .init(status: 500) }
         let d = await loader.data(for: "AAPL")
         XCTAssertNil(d); XCTAssertFalse(loader.isKnownMissing("AAPL"))
+    }
+
+    func testOverloadPausesLogoRequestsUntilRetryAfter() async {
+        var now = Date(timeIntervalSince1970: 1_000)
+        loader.clock = { now }
+        MockURLProtocol.reset { _ in .init(status: 503, headers: ["Retry-After": "2"]) }
+        let a = await loader.data(for: "AAPL"), b = await loader.data(for: "MSFT")
+        XCTAssertNil(a); XCTAssertNil(b); XCTAssertEqual(MockURLProtocol.seen().count, 1, "paused after the 503")
+        XCTAssertFalse(loader.isKnownMissing("AAPL"))
+        now = now.addingTimeInterval(3)
+        MockURLProtocol.reset { _ in .init(body: self.webp) }
+        let c = await loader.data(for: "AAPL")
+        XCTAssertEqual(c, webp)
+    }
+
+    func testUnauthorizedIsNotRememberedAndSignedOutNeverAsks() async {
+        MockURLProtocol.reset { _ in .init(status: 401) }
+        let a = await loader.data(for: "AAPL")
+        XCTAssertNil(a); XCTAssertFalse(loader.isKnownMissing("AAPL"))
+        session.logout(); MockURLProtocol.reset { _ in .init(body: self.webp) }
+        let b = await loader.data(for: "AAPL")
+        XCTAssertNil(b); XCTAssertTrue(MockURLProtocol.seen().isEmpty)
     }
 
     func testBlankSymbolNeverHitsTheNetwork() async {

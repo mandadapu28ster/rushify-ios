@@ -84,15 +84,15 @@ final class ApiClientTests: XCTestCase {
     }
     func testErrorTable() async {
         let env = TestEnv(signedIn: false)
-        func code(_ status: Int, _ body: String) async -> ApiError? {
+        func code(_ status: Int, _ body: String, _ path: String = "api/x") async -> ApiError? {
             MockURLProtocol.reset { _ in .init(status: status, body: json(body)) }
-            do { _ = try await env.api.send("GET", "api/x"); return nil } catch { return error as? ApiError }
+            do { _ = try await env.api.send("GET", path); return nil } catch { return error as? ApiError }
         }
         let c1 = await code(403, #"{"detail":"Account is inactive"}"#); XCTAssertEqual(c1, .inactive("Account is inactive"))
         let c2 = await code(403, "{}"); XCTAssertEqual(c2, .locked("You are locked, wait for one day and try again"))
         let c3 = await code(400, #"{"detail":"Gemini key not configured"}"#); XCTAssertEqual(c3, .notConfigured("Gemini key not configured"))
         let c4 = await code(400, #"{"detail":"No fields to update"}"#); XCTAssertEqual(c4, .server(400, "No fields to update"))
-        let c5 = await code(429, #"{"detail":"Daily manual sync limit reached"}"#); XCTAssertEqual(c5, .quotaReached("Daily manual sync limit reached"))
+        let c5 = await code(429, #"{"detail":"Daily manual sync limit reached"}"#, "api/sync/manual"); XCTAssertEqual(c5, .quotaReached("Daily manual sync limit reached"))
         let c6 = await code(409, "{}"); XCTAssertEqual(c6, .syncRunning("A sync is already running"))
         let c7 = await code(422, #"{"detail":[{"msg":"quantity must be greater than zero"},{"msg":"broker_name is required"}]}"#); XCTAssertEqual(c7, .server(422, "quantity must be greater than zero; broker_name is required"))
         let c8 = await code(500, "<html>boom</html>"); XCTAssertEqual(c8, .server(500, "Server error (500)"))

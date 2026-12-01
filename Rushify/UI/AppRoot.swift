@@ -17,6 +17,7 @@ final class AppContainer: ObservableObject {
             repo = Repository(api: api, session: t.session, cache: t.cache)
             return
         }
+        HTTPConfig.purgeSharedCookies()
         let s = session ?? SessionManager(store: UserDefaultsStore(), secrets: KeychainStore())
         self.session = s
         lock = AppLock(store: UserDefaultsStore())
@@ -122,6 +123,7 @@ struct MainTabs: View {
                 .tabItem { Label("Pulse", systemImage: "star.fill") }
                 MoreView(repo: container.repo, session: session, lock: lock, hideBalances: $hide, paletteCB: $paletteCB) {
                     container.session.logout()
+                    HTTPConfig.purgeSharedCookies()
                     Task { await container.repo.wipeCache() }
                 }
                 .tabItem { Label("More", systemImage: "line.3.horizontal") }
