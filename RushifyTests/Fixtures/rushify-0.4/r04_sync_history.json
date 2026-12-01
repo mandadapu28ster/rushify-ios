@@ -1,0 +1,1 @@
+[{"id":2,"kind":"snaptrade_manual","started_at":"2026-12-01T17:43:01.383474","finished_at":"2026-12-01T17:43:01.385038","success":false,"error_message":"SnapTrade keys not configured"},{"id":1,"kind":"manual","started_at":"2026-12-01T17:43:01.362942","finished_at":"2026-12-01T17:43:01.365923","success":false,"error_message":"Trading 212 API keys not configured"}]
