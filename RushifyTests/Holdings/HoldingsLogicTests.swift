@@ -86,7 +86,7 @@ final class HoldingsLogicTests: XCTestCase {
         XCTAssertEqual(Array(names.prefix(2)), ["Trading 212 · Invest", "Trading 212 · ISA"])
         let i = names.firstIndex(of: "AJ Bell · LISA · SnapTrade")!; XCTAssertTrue((2...4).contains(i))
         let kinds = groups().map { $0.kind }
-        let order: [HoldingsGroupKind] = [.t212, .snaptrade, .csv, .monzo, .manualListed, .manualProperty, .manualCash, .manualOther, .other]
+        let order: [HoldingsGroupKind] = [.t212, .snaptrade, .lightyear, .csv, .monzo, .manualListed, .manualProperty, .manualCash, .manualOther, .other]
         let ranks = kinds.map { order.firstIndex(of: $0)! }
         XCTAssertEqual(ranks, ranks.sorted())
     }

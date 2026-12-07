@@ -128,7 +128,7 @@ final class SyncUITests: RushifyUITestCase {
     func testAllThreeProvidersAreOnTheSyncScreenAndThereIsNoHistory() {
         launch(); openFromMore("Sync")
         waitFor(el("broker_T212")); XCTAssertTrue(el("broker_SNAPTRADE").exists); XCTAssertTrue(el("broker_MONZO").exists)
-        assertText("Manual syncs are limited to 3 per rolling 24 hours for Trading 212 and for SnapTrade. Monzo has no daily limit.")
+        assertText("Manual syncs are limited to 3 per rolling 24 hours for Trading 212, SnapTrade and Lightyear. Monzo has no daily limit.")
         XCTAssertFalse(text("History").exists); XCTAssertFalse(text("No syncs yet.").exists)
     }
 

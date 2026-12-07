@@ -42,11 +42,11 @@ enum MoreDest: String, CaseIterable, Hashable {
     var subtitle: String {
         switch self {
         case .holdings: return "Positions by account, lots, sectors"
-        case .sync: return "Trading 212, SnapTrade and Monzo"
+        case .sync: return "Trading 212, SnapTrade, Lightyear and Monzo"
         case .ai: return "Ask about your portfolio"
         case .performance: return "Growth, benchmarks, dividends"
         case .corporate: return "Splits, mergers, symbols to confirm"
-        case .connections: return "Trading 212, SnapTrade, Monzo and AI status"
+        case .connections: return "Trading 212, SnapTrade, Lightyear, Monzo and AI status"
         case .addHolding: return "Stock or ETF lot, property, cash savings, other asset"
         case .password: return "Sign in again with a new password"
         }

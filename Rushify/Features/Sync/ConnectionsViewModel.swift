@@ -5,6 +5,7 @@ struct ConnectionsData {
     var sync: SyncStatus?
     var snaptrade: SyncSnaptradeStatus?
     var monzo: MonzoStatus?
+    var lightyear: LightyearStatus?
     var connections: [SyncSnaptradeConnection]
 }
 struct ConnectionsUi { var loading = false; var error: String?; var data: ConnectionsData? }
@@ -24,11 +25,12 @@ final class ConnectionsViewModel: ObservableObject {
         async let sync = try? repo.syncStatus()
         async let snap = try? repo.syncSnaptradeStatus()
         async let monzo: MonzoStatus? = try? repo.api.get("api/monzo/status")
+        async let ly: LightyearStatus? = try? repo.api.get("api/lightyear/status")
         async let conns = try? repo.connectionsSnaptradeConnections()
         async let flagsResult: Result<ConnectionsCredentialFlags, Error> = { do { return .success(try await repo.connectionsFlags()) } catch { return .failure(error) } }()
-        let (s, sn, m, c, fr) = await (sync, snap, monzo, conns, flagsResult)
+        let (s, sn, m, l, c, fr) = await (sync, snap, monzo, ly, conns, flagsResult)
         switch fr {
-        case .success(let f): ui = ConnectionsUi(data: ConnectionsData(flags: f, sync: s, snaptrade: sn, monzo: m, connections: c ?? []))
+        case .success(let f): ui = ConnectionsUi(data: ConnectionsData(flags: f, sync: s, snaptrade: sn, monzo: m, lightyear: l, connections: c ?? []))
         case .failure(let e):
             if e is CancellationError { ui.loading = false } else { ui.loading = false; ui.error = (e as? ApiError)?.message ?? e.localizedDescription }
         }

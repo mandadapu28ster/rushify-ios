@@ -225,7 +225,7 @@ private struct HoldingsGroupHeader: View {
         }
         Muted(line1)
         let acc = g.account
-        if g.kind == .t212 || g.kind == .snaptrade {
+        if g.kind == .t212 || g.kind == .snaptrade || g.kind == .lightyear {
             let payouts = acc?.combinedBrokerPayoutBaseSum ?? acc?.dividendPayoutBaseSum
             HoldingsHeaderMetric(label: "Realised", value: acc?.realisedGainBaseSum, ccy: ccy, signed: true)
             HoldingsHeaderMetric(label: "Unrealised", value: g.totalPnl, ccy: ccy, signed: true)
@@ -311,6 +311,7 @@ private struct HoldingsMultiHeader: View {
         switch kind {
         case .manualListed: return "lots"
         case .snaptrade: return "SnapTrade lines"
+        case .lightyear: return "Lightyear lines"
         case .csv: return "CSV import lines"
         case .t212: return "Trading 212 lines"
         default: return "lines"
