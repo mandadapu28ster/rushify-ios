@@ -165,6 +165,63 @@ extension MonzoSyncResult: Decodable {
 /// `result` is nil when the server answered 2xx with an empty body (e.g. 204).
 struct MonzoSyncOutcome: Equatable { var result: MonzoSyncResult? }
 
+struct LightyearManualSync: Equatable {
+    var maxPer24h = 3
+    var usedInWindow = 0
+    var remaining = 3
+}
+extension LightyearManualSync: Decodable {
+    init(from decoder: Decoder) throws {
+        let f = try Fields(decoder)
+        maxPer24h = f.int("max_per_24h") ?? 3; usedInWindow = f.int("used_in_window") ?? 0
+        remaining = f.int("remaining") ?? max(0, maxPer24h - usedInWindow)
+    }
+}
+
+/// GET /lightyear/status. Linking happens only on the web; `status` is "connected", "needs_reconnect" or nil.
+struct LightyearStatus: Equatable {
+    var connected = false
+    var status: String?
+    var lastError: String?
+    var lastSyncedAt: String?
+    var holdingsCount = 0
+    var balanceRows = 0
+    var manualSync: LightyearManualSync?
+}
+extension LightyearStatus: Decodable {
+    init(from decoder: Decoder) throws {
+        let f = try Fields(decoder)
+        connected = f.bool("connected") ?? false; status = f.str("status"); lastError = f.str("last_error")
+        lastSyncedAt = f.str("last_synced_at"); holdingsCount = f.int("holdings_count") ?? 0; balanceRows = f.int("balance_rows") ?? 0
+        manualSync = f.obj("manual_sync")
+    }
+}
+
+struct LightyearSyncCounts: Equatable {
+    var accounts = 0, holdings = 0, balances = 0
+    var fills: Int?, dividends: Int?, interest: Int?
+    var errors: [String] = []
+}
+extension LightyearSyncCounts: Decodable {
+    init(from decoder: Decoder) throws {
+        let f = try Fields(decoder)
+        accounts = f.int("accounts") ?? 0; holdings = f.int("holdings") ?? 0; balances = f.int("balances") ?? 0
+        fills = f.int("fills"); dividends = f.int("dividends"); interest = f.int("interest"); errors = f.list("errors")
+    }
+}
+
+/// POST /lightyear/sync: the status payload plus `sync` counts.
+struct LightyearSyncResult: Equatable {
+    var status: LightyearStatus
+    var sync: LightyearSyncCounts?
+}
+extension LightyearSyncResult: Decodable {
+    init(from decoder: Decoder) throws {
+        let f = try Fields(decoder)
+        status = try LightyearStatus(from: decoder); sync = f.obj("sync")
+    }
+}
+
 private struct MonzoRefreshResult: Decodable {
     var refreshed = false
     init(from decoder: Decoder) throws { refreshed = try Fields(decoder).bool("refreshed") ?? false }
@@ -198,6 +255,13 @@ extension Repository {
 
     func connectionsFlags() async throws -> ConnectionsCredentialFlags { try await api.get("api/portfolio/credentials") }
     func connectionsSnaptradeConnections() async throws -> [SyncSnaptradeConnection] { try await api.get("api/snaptrade/connections") }
+
+    func lightyearCached() async -> Cached<LightyearStatus>? { await cached("lightyear") }
+    func lightyear() async throws -> Cached<LightyearStatus> { try await refresh("lightyear", path: "api/lightyear/status") }
+    /// Counts against the server's 3-per-24h manual limit. 429 and 409 arrive as `ApiError.quotaReached` / `.syncRunning`.
+    func lightyearSyncNow() async throws -> LightyearSyncResult {
+        try ApiClient.decode(try await api.send("POST", "api/lightyear/sync"))
+    }
 
     func monzoCached() async -> Cached<MonzoStatus>? { await cached("monzo") }
     func monzo() async throws -> Cached<MonzoStatus> { try await refresh("monzo", path: "api/monzo/status") }

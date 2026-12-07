@@ -70,7 +70,7 @@ enum HoldingsCustodian {
             let last = parts[parts.count - 1].holdingsTrimmed
             let head = parts.dropLast().joined(separator: " · ")
             if isWrapperSuffix(last) { return institutionLabelForReport(head) }
-            if source == "snaptrade" || source == "csv" { return institutionLabelForReport(head) }
+            if source == "snaptrade" || source == "lightyear" || source == "csv" { return institutionLabelForReport(head) }
         }
         return institutionLabelForReport(peelTrailingWrapper(bl))
     }
@@ -91,6 +91,7 @@ enum HoldingsCustodian {
             switch r.source {
             case "t212": return institutionLabelForReport("Trading 212")
             case "snaptrade": return institutionLabelForReport("SnapTrade")
+            case "lightyear": return institutionLabelForReport("Lightyear")
             default: let s = r.source.holdingsTrimmed; return institutionLabelForReport(s.isEmpty ? "Other" : s)
             }
         }

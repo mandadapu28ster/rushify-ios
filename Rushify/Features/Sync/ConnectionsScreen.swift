@@ -62,6 +62,19 @@ struct ConnectionsScreen: View {
                 Muted("\(Fmt.plural(m.balanceRows, "balance")) · last synced \(m.lastSyncedAt.map { Fmt.stamp(iso: $0) } ?? "never")")
             }
         }
+        card("conn_lightyear") {
+            SectionTitle("Lightyear")
+            row("Status", LightyearMessages.statusLabel(d.lightyear), lightyearIsConnected(d.lightyear))
+            if let l = d.lightyear {
+                if lightyearIsConnected(l) {
+                    Muted("\(Fmt.plural(l.holdingsCount, "holding")) · \(Fmt.plural(l.balanceRows, "balance")) · last synced \(l.lastSyncedAt.map { Fmt.stamp(iso: $0) } ?? "never")")
+                } else if l.status == "needs_reconnect" {
+                    Muted("Needs reconnect — do it on the web (Settings → Keys).")
+                } else {
+                    Muted("Connect Lightyear on the web (Settings → Keys).")
+                }
+            }
+        }
         card("conn_ai") {
             SectionTitle("AI assistant")
             row("Provider", ConnectionsText.aiProviderLabel(f), true)

@@ -25,7 +25,7 @@ enum HoldingsExposureFilter: CaseIterable {
     }
 }
 
-enum HoldingsGroupKind: Int, CaseIterable { case t212, snaptrade, csv, monzo, manualListed, manualCash, manualProperty, manualOther, other }
+enum HoldingsGroupKind: Int, CaseIterable { case t212, snaptrade, lightyear, csv, monzo, manualListed, manualCash, manualProperty, manualOther, other }
 
 enum HoldingsSort: CaseIterable {
     case value, pnl, name
@@ -114,7 +114,7 @@ enum HoldingsLogic {
         return k.isEmpty || k == "listed" || k == "equity"
     }
 
-    private static let brokerSources: Set<String> = ["t212", "snaptrade", "csv"]
+    private static let brokerSources: Set<String> = ["t212", "snaptrade", "lightyear", "csv"]
 
     static func isBrokerCash(_ r: HoldingRow) -> Bool { (brokerSources.contains(r.source) || r.source == "monzo") && r.assetKind == "cash" }
 
@@ -175,6 +175,10 @@ enum HoldingsLogic {
             var ak = (r.accountKind ?? "invest").lowercased()
             if ak.isEmpty { ak = "invest" }
             return rollup.accountRef.holdingsTrimmed.lowercased() == "t212:\(ak)"
+        }
+        if rollup.source == "lightyear" {
+            let ref = lightyearRef(r)
+            return !ref.isEmpty && rollup.accountRef.holdingsTrimmed.lowercased() == ref
         }
         let aid = (r.snaptradeAccountId ?? "").holdingsTrimmed
         return !aid.isEmpty && rollup.accountRef.holdingsTrimmed.lowercased() == "snaptrade:\(aid.lowercased())"
@@ -266,6 +270,21 @@ enum HoldingsLogic {
 
     // MARK: labels
 
+    /// Lightyear account ref of a dashboard row (`lightyear:<id>`), lower-cased; empty when the row has none.
+    static func lightyearRef(_ r: HoldingRow) -> String { (r.brokerAccountRef ?? "").holdingsTrimmed.lowercased() }
+
+    /// Lower-cased `lightyear:<id>` -> broker label ("Lightyear · ISA"), for accounts that only have closed history.
+    static func lightyearLabelsFromRows(_ rows: [HoldingRow]) -> [String: String] {
+        var m: [String: String] = [:]
+        for r in rows where r.source == "lightyear" {
+            let ref = lightyearRef(r), label = (r.brokerLabel ?? "").holdingsTrimmed
+            if ref.isEmpty || label.isEmpty { continue }
+            if let prev = m[ref], label.count <= prev.count { continue }
+            m[ref] = label
+        }
+        return m
+    }
+
     static func snaptradeLabelsFromRows(_ rows: [HoldingRow]) -> [String: String] {
         var m: [String: String] = [:]
         for r in rows where r.source == "snaptrade" {
@@ -288,6 +307,12 @@ enum HoldingsLogic {
             if let colon = tail.firstIndex(of: ":") { slug = String(tail[tail.startIndex..<colon]); kind = String(tail[tail.index(after: colon)...]) }
             let name = slug == "trading212" ? "Trading 212" : slug.components(separatedBy: "-").map { $0.holdingsCapFirst }.joined(separator: " ")
             return "\(name) · \(kindShort[kind] ?? kind.uppercased()) (CSV)"
+        }
+        if ref.hasPrefix("lightyear:") {
+            if let l = snaptradeLabels[ref.lowercased()] { return l }
+            let id = String(ref.dropFirst(10))
+            let short = id.count > 14 ? "\(id.prefix(8))…\(id.suffix(4))" : id
+            return id.isEmpty ? "Lightyear" : "Lightyear · \(short)"
         }
         if ref.hasPrefix("snaptrade:") {
             let id = String(ref.dropFirst(10))
@@ -383,7 +408,7 @@ struct HoldingsGroup {
     var closed: [HoldingsRollupLine] = []
 
     private static func isCash(_ r: HoldingRow) -> Bool { r.assetKind == "cash" }
-    var brokerLike: Bool { kind == .t212 || kind == .snaptrade || kind == .csv }
+    var brokerLike: Bool { kind == .t212 || kind == .snaptrade || kind == .lightyear || kind == .csv }
     var listedRows: [HoldingRow] { rows.filter { HoldingsLogic.isListedAssetKind($0.assetKind) } }
     var positionCount: Int { rows.filter { !Self.isCash($0) }.count }
     var cashValue: Decimal { rows.filter(Self.isCash).reduce(0) { $0 + ($1.marketValueBase ?? 0) } }
@@ -413,6 +438,9 @@ enum HoldingsGroups {
         case "snaptrade":
             let id = r.snaptradeAccountId ?? ""
             return ("st:" + (id.isEmpty ? (r.brokerLabel ?? "") : id), .snaptrade)
+        case "lightyear":
+            let ref = HoldingsLogic.lightyearRef(r)
+            return ("ly:" + (ref.isEmpty ? (r.brokerLabel ?? "") : ref), .lightyear)
         case "csv": return ("csv:" + HoldingsLogic.csvAccountRefFromRow(r), .csv)
         case "monzo": return ("monzo", .monzo)
         case "manual": let k = HoldingsLogic.manualGroupKey(r); return (k, HoldingsLogic.manualKind(k))
@@ -428,6 +456,9 @@ enum HoldingsGroups {
         case .snaptrade:
             guard let id = head.snaptradeAccountId, !id.holdingsTrimmed.isEmpty else { return nil }
             return "snaptrade:\(id.holdingsTrimmed.lowercased())"
+        case .lightyear:
+            let ref = HoldingsLogic.lightyearRef(head)
+            return ref.isEmpty ? nil : ref
         case .csv: return HoldingsLogic.csvAccountRefFromRow(head)
         default: return nil
         }
@@ -436,6 +467,9 @@ enum HoldingsGroups {
     private static func title(_ kind: HoldingsGroupKind, _ key: String, _ head: HoldingRow) -> String {
         switch kind {
         case .snaptrade: return (head.brokerLabel ?? "SnapTrade") + " · SnapTrade"
+        case .lightyear:
+            if let l = head.brokerLabel, !l.holdingsTrimmed.isEmpty { return l }
+            return "Lightyear"
         case .monzo: return "Monzo"
         case .manualListed, .manualCash, .manualProperty, .manualOther: return HoldingsLogic.manualGroupTitle(key, head)
         default:
@@ -446,8 +480,8 @@ enum HoldingsGroups {
 
     private static func orderOf(_ g: HoldingsGroup) -> Int {
         switch g.kind {
-        case .t212: return 0; case .snaptrade: return 1; case .csv: return 2; case .monzo: return 3
-        case .manualListed: return 4; case .manualProperty: return 5; case .manualCash: return 6; case .manualOther: return 7; case .other: return 8
+        case .t212: return 0; case .snaptrade: return 1; case .lightyear: return 2; case .csv: return 3; case .monzo: return 4
+        case .manualListed: return 5; case .manualProperty: return 6; case .manualCash: return 7; case .manualOther: return 8; case .other: return 9
         }
     }
 
@@ -472,7 +506,7 @@ enum HoldingsGroups {
         let lines = rollups.lines
         var accounts: [String: HoldingsRollupAccount] = [:]
         for a in rollups.accounts { accounts[a.accountRef.holdingsTrimmed.lowercased()] = a }
-        let stLabels = HoldingsLogic.snaptradeLabelsFromRows(rows)
+        let stLabels = HoldingsLogic.snaptradeLabelsFromRows(rows).merging(HoldingsLogic.lightyearLabelsFromRows(rows)) { a, _ in a }
 
         let visible = HoldingsLogic.applyExposureFilter(rows.filter { !HoldingsLogic.isManualListedSold($0) || showSold }, lines, exposure, showSold)
             .filter { matchesQuery(q, [$0.ticker, $0.instrumentName, $0.sector, $0.brokerLabel]) }
@@ -488,7 +522,7 @@ enum HoldingsGroups {
 
         // In Closed mode the open rows are gone, so the "already shown on an open line" suppression must see none of them.
         let bucketRows = exposure == .closed ? [] : rows
-        let brokerSources: Set<String> = ["t212", "snaptrade", "csv"]
+        let brokerSources: Set<String> = ["t212", "snaptrade", "lightyear", "csv"]
         let closedAll = lines.filter { $0.exposure == "closed_history" && brokerSources.contains($0.source) }
         let showClosed = exposure == .all || exposure == .closed
 
@@ -516,7 +550,7 @@ enum HoldingsGroups {
             for ref in closedRefs where !usedRefs.contains(ref) {
                 let closed = closedFor(ref, closedAll, bucketRows, q)
                 if closed.isEmpty { continue }
-                let kind: HoldingsGroupKind = ref.hasPrefix("t212:") ? .t212 : (ref.hasPrefix("snaptrade:") ? .snaptrade : .csv)
+                let kind: HoldingsGroupKind = ref.hasPrefix("t212:") ? .t212 : (ref.hasPrefix("snaptrade:") ? .snaptrade : (ref.hasPrefix("lightyear:") ? .lightyear : .csv))
                 result.append(HoldingsGroup(key: "closed:\(ref)", name: HoldingsLogic.formatRollupAccountLabel(ref, stLabels), rows: [], kind: kind,
                                             accountRef: ref, account: accounts[ref], closed: closed))
             }
@@ -594,12 +628,12 @@ struct HoldingsAccountTotals: Equatable {
 }
 
 enum HoldingsAccountSummaries {
-    private static let sourceOrder = ["csv", "monzo", "snaptrade", "t212"]
+    private static let sourceOrder = ["csv", "monzo", "snaptrade", "lightyear", "t212"]
 
-    /// Rollup accounts ordered csv, monzo, snaptrade, t212 like the web table. The server already sends one Monzo
+    /// Rollup accounts ordered csv, monzo, snaptrade, lightyear, t212 like the web table. The server already sends one Monzo
     /// account (`monzo:all`); only when it does not do we build a line from the dashboard's Monzo rows.
     static func build(_ rollups: HoldingsRollups, _ rows: [HoldingRow]) -> [HoldingsAccountSummary] {
-        let st = HoldingsLogic.snaptradeLabelsFromRows(rows)
+        let st = HoldingsLogic.snaptradeLabelsFromRows(rows).merging(HoldingsLogic.lightyearLabelsFromRows(rows)) { a, _ in a }
         let monzoRows = rows.filter { $0.source == "monzo" }
         let monzoSum = monzoRows.reduce(Decimal(0)) { $0 + ($1.marketValueBase ?? 0) }
         var list: [HoldingsAccountSummary] = rollups.accounts.map { a in
