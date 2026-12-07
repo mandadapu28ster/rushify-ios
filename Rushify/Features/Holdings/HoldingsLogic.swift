@@ -551,7 +551,7 @@ enum HoldingsGroups {
                 let closed = closedFor(ref, closedAll, bucketRows, q)
                 if closed.isEmpty { continue }
                 let kind: HoldingsGroupKind = ref.hasPrefix("t212:") ? .t212 : (ref.hasPrefix("snaptrade:") ? .snaptrade : (ref.hasPrefix("lightyear:") ? .lightyear : .csv))
-                result.append(HoldingsGroup(key: "closed:\(ref)", name: HoldingsLogic.formatRollupAccountLabel(ref, stLabels), rows: [], kind: kind,
+                result.append(HoldingsGroup(key: "closed:\(ref)", name: closedOnlyAccountName(ref, accounts[ref], stLabels), rows: [], kind: kind,
                                             accountRef: ref, account: accounts[ref], closed: closed))
             }
         }
@@ -564,6 +564,13 @@ enum HoldingsGroups {
             let nb = (b.kind == .t212 || b.kind == .monzo) ? "" : b.name.lowercased()
             return na.utf16.lexicographicallyPrecedes(nb.utf16)
         }
+    }
+
+    /// Title for an account that only has closed history: the server's rollup `display_label` first ("Lightyear · Invest"),
+    /// so a sold-out account never shows a raw account id.
+    static func closedOnlyAccountName(_ ref: String, _ account: HoldingsRollupAccount?, _ labels: [String: String]) -> String {
+        if let l = account?.displayLabel?.holdingsTrimmed, !l.isEmpty { return l }
+        return HoldingsLogic.formatRollupAccountLabel(ref, labels)
     }
 
     private static func closedFor(_ ref: String, _ closedAll: [HoldingsRollupLine], _ bucketRows: [HoldingRow], _ q: String) -> [HoldingsRollupLine] {
