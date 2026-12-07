@@ -16,7 +16,8 @@ final class LightyearHoldingsTests: XCTestCase {
     private var rollups: HoldingsRollups {
         dec(#"""
         {"accounts":[{"source":"lightyear","account_ref":"lightyear:abc123","display_label":"Lightyear · ISA","listed_investments_mv_base_sum":"200"},
-                     {"source":"lightyear","account_ref":"lightyear:cash9","display_label":"Lightyear · Cash ISA","listed_investments_mv_base_sum":"0"}],
+                     {"source":"lightyear","account_ref":"lightyear:cash9","display_label":"Lightyear · Cash ISA","listed_investments_mv_base_sum":"0"},
+                     {"source":"lightyear","account_ref":"lightyear:gone7","display_label":"Lightyear · Invest"}],
          "lines":[{"source":"lightyear","account_ref":"lightyear:abc123","broker_ticker":"VWRL.L","display_ticker":"VWRL","exposure":"open_full","open_quantity":"2"},
                   {"source":"lightyear","account_ref":"lightyear:abc123","broker_ticker":"OLD.L","display_ticker":"OLD","exposure":"closed_history","open_quantity":"0","fill_row_count":2},
                   {"source":"lightyear","account_ref":"lightyear:gone7","broker_ticker":"GONE","display_ticker":"GONE","exposure":"closed_history","open_quantity":"0"}]}
@@ -26,7 +27,7 @@ final class LightyearHoldingsTests: XCTestCase {
 
     func testGroupsPerAccountWithBrokerLabelTitleAndRefLowercased() {
         let ly = build().filter { $0.kind == .lightyear }
-        XCTAssertEqual(Set(ly.map { $0.name }), ["Lightyear · ISA", "Lightyear · Cash ISA", "Lightyear · gone7"])
+        XCTAssertEqual(Set(ly.map { $0.name }), ["Lightyear · ISA", "Lightyear · Cash ISA", "Lightyear · Invest"])
         let isa = ly.first { $0.name == "Lightyear · ISA" }!
         XCTAssertEqual(isa.accountRef, "lightyear:abc123"); XCTAssertEqual(isa.account?.accountRef, "lightyear:abc123")
         XCTAssertTrue(isa.brokerLike); XCTAssertEqual(isa.positionCount, 1); XCTAssertEqual(isa.cashValue, 50); XCTAssertEqual(isa.totalValue, 250)
@@ -47,9 +48,9 @@ final class LightyearHoldingsTests: XCTestCase {
         XCTAssertTrue(closed.contains { $0.kind == .lightyear && $0.closed.contains { $0.brokerTicker == "OLD.L" } })
         XCTAssertTrue(build(.openFull).allSatisfy { $0.closed.isEmpty })
     }
-    func testAccountWithOnlyClosedHistoryGetsABlockNamedFromRef() {
+    func testAccountWithOnlyClosedHistoryGetsABlockNamedFromRollupLabel() {
         let g = build().first { $0.accountRef == "lightyear:gone7" }!
-        XCTAssertTrue(g.rows.isEmpty); XCTAssertEqual(g.closed.count, 1); XCTAssertEqual(g.kind, .lightyear); XCTAssertEqual(g.name, "Lightyear · gone7")
+        XCTAssertTrue(g.rows.isEmpty); XCTAssertEqual(g.closed.count, 1); XCTAssertEqual(g.kind, .lightyear); XCTAssertEqual(g.name, "Lightyear · Invest")
     }
     func testRollupMatchingUsesBrokerAccountRef() {
         let r = rows[0], cash = rows[1]
@@ -70,7 +71,7 @@ final class LightyearHoldingsTests: XCTestCase {
     }
     func testAccountSummariesOrderAndLabels() {
         let s = HoldingsAccountSummaries.build(rollups, rows)
-        XCTAssertEqual(s.map { $0.source }, ["lightyear", "lightyear"]); XCTAssertEqual(s.map { $0.label }, ["Lightyear · ISA", "Lightyear · Cash ISA"])
+        XCTAssertEqual(s.map { $0.source }, ["lightyear", "lightyear", "lightyear"]); XCTAssertEqual(s.map { $0.label }, ["Lightyear · ISA", "Lightyear · Cash ISA", "Lightyear · Invest"])
         let mixed: HoldingsRollups = dec(#"{"accounts":[{"source":"t212","account_ref":"t212:isa"},{"source":"lightyear","account_ref":"lightyear:a"},{"source":"snaptrade","account_ref":"snaptrade:b"},{"source":"csv","account_ref":"csv:x:isa"}]}"#)
         XCTAssertEqual(HoldingsAccountSummaries.build(mixed, []).map { $0.source }, ["csv", "snaptrade", "lightyear", "t212"])
     }
