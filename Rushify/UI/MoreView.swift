@@ -72,10 +72,10 @@ struct MoreView: View {
     var onSignOut: () -> Void
     @State private var lockMessage: String?
 
-    private var appVersion: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "\(v) (\(b))"
+    @State private var serverVersion: ServerVersion = .loading
+    private var appLine: String {
+        ServerVersion.appLine(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                              build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
     }
 
     var body: some View {
@@ -149,13 +149,20 @@ struct MoreView: View {
                         Text("Sign out").font(.r(16, .semibold)).foregroundStyle(RColors.loss)
                             .frame(maxWidth: .infinity).padding(.vertical, 14).background(RColors.surface, in: RoundedRectangle(cornerRadius: 14))
                     }.accessibilityIdentifier("sign_out")
-                    Muted("Rushify for iOS \(appVersion)").frame(maxWidth: .infinity)
+                    VStack(spacing: 2) {
+                        Muted(appLine).accessibilityIdentifier("app_version_footer")
+                        Muted(serverVersion.line ?? " ").accessibilityIdentifier("server_version_footer")
+                    }.frame(maxWidth: .infinity)
                 }
                 .padding(16)
             }
             .scrollIndicators(.hidden)
             .background(RColors.bg)
             .navigationTitle("More").navigationBarTitleDisplayMode(.large)
+            .task {   // once per appearance of the tab; a failure only changes the footer text
+                guard let url = session.state.serverUrl else { return }
+                do { serverVersion = ServerVersion.from(.success(try await repo.health(baseURL: url))) } catch { serverVersion = .unavailable }
+            }
             .toolbar { ToolbarItem(placement: .topBarLeading) { if session.state.cleartext { HTTPPill().accessibilityIdentifier("http_chip") } } }
             .navigationDestination(for: MoreDest.self) { destination($0).toolbar(.hidden, for: .tabBar) }
         }

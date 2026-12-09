@@ -86,3 +86,34 @@ final class PerformanceControlsUITests: RushifyUITestCase {
         let how = el("dividend_howto"); scrollTo(how); how.tap(); how.tap()
     }
 }
+
+/// The app version and the server version are always shown as two separately labelled things.
+final class VersionDisplayUITests: RushifyUITestCase {
+    func testLoginLabelsTheServerVersion() {
+        launch("signedout")
+        let f = waitFor(el("server_url")); f.tap(); f.typeText("http://uitest.local:8040")
+        el("test_connection").tap(); waitFor(app.alerts["Traffic is not encrypted"]).buttons["Connect anyway"].tap()
+        let v = waitFor(el("login_server_version"))
+        XCTAssertTrue(v.label.hasSuffix("· Server v0.2.2"), v.label)
+        XCTAssertTrue(v.label.contains("uitest.local:8040"), v.label)
+    }
+    func testLoginSaysWhenTheServerVersionIsUnavailable() {
+        launch("signedout_healthfail")
+        let v = waitFor(el("login_server_version"))
+        XCTAssertTrue(v.label.hasSuffix("· Server version unavailable"), v.label)
+        XCTAssertTrue(el("sign_in").exists, "the failure does not block signing in")
+    }
+    func testMoreFooterShowsAppAndServerOnTwoLines() {
+        launch(); tapTab("More")
+        let app_ = el("app_version_footer"); let srv = el("server_version_footer")
+        scrollTo(waitFor(srv))
+        XCTAssertTrue(app_.label.hasPrefix("Rushify for iOS "), app_.label)
+        XCTAssertEqual(srv.label, "Server v0.2.2")
+    }
+    func testMoreFooterFallsBackWhenHealthFails() {
+        launch("healthfail"); tapTab("More")
+        let srv = el("server_version_footer"); scrollTo(waitFor(srv))
+        XCTAssertEqual(srv.label, "Server version unavailable")
+        XCTAssertTrue(el("sign_out").exists, "the failure does not block the screen")
+    }
+}

@@ -10,6 +10,7 @@ import Foundation
 ///   property_empty / property_three   signed in; no tracked home / the maximum of three
 ///   property_forbidden   signed in with the flag on, but every /property call answers 403
 ///   property_error / property_savefail / property_syncfail   one failing call each
+///   healthfail / signedout_healthfail   GET api/health answers 503 (server version unavailable), signed in / on the Login screen
 ///   admin      signed in as an admin (admin notes on Home and More)
 ///   snaptrade_link / snaptrade_reconnect / lightyear_reconnect / ai_nokey   one broker or AI status variant each (see `variants`)
 enum UITestMode {
@@ -27,7 +28,8 @@ enum UITestMode {
         #if DEBUG
         guard let scenario else { return nil }
         let session = SessionManager(store: MemoryKeyValueStore(), secrets: MemoryKeyValueStore())
-        if scenario != "signedout" {
+        if scenario == "signedout_healthfail" { session.setServer("http://uitest.local:8040") }     // straight to Login, health down
+        else if scenario != "signedout" {
             session.setServer("http://uitest.local:8040")
             session.saveLogin(token: "uitest-token", me: Me(id: 7, email: "user@example.com", username: "TestUser", role: scenario == "admin" ? "admin" : "user", propertyBetaEnabled: scenario != "nobeta"))
         }
@@ -85,6 +87,7 @@ final class FixtureURLProtocol: URLProtocol {
     static func respond(method: String, path: String, query: String?, hasAuth: Bool, body: String) -> (status: Int, data: Data) {
         let publicPaths: Set<String> = ["/api/health", "/api/auth/login", "/api/auth/replace-password"]
         if UITestMode.scenario == "expired", hasAuth, !publicPaths.contains(path) { return (401, Data(#"{"detail":"Not authenticated"}"#.utf8)) }
+        if path == "/api/health", UITestMode.scenario?.hasSuffix("healthfail") == true { return (503, Data(#"{"detail":"down"}"#.utf8)) }
         if path == "/api/auth/login", body.contains("wrong") { return (401, Data(#"{"detail":"Login failure try again."}"#.utf8)) }
         if path == "/api/auth/replace-password", body.contains("wrong") { return (401, Data(#"{"detail":"Incorrect password"}"#.utf8)) }
         if path.hasPrefix("/api/property"), let r = PropertyFixtureStore.shared.respond(method: method, path: path, body: body) { return r }
