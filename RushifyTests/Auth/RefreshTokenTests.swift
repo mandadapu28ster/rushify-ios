@@ -385,3 +385,20 @@ final class DeviceNamingTests: XCTestCase {
         let n = DeviceNaming.current(); XCTAssertFalse(n.isEmpty); XCTAssertTrue(n.contains("(iOS "), n)
     }
 }
+
+final class LostRefreshResponseTests: XCTestCase {
+    func testATimeoutKeepsTheOldRefreshTokenAndSessionAndALaterRetryReusesIt() async {
+        let e = RefreshEnv()
+        e.transport.enqueue(FakeRefreshTransport.http(nil))                       // the request timed out: the answer (if any) was lost
+        let first = await e.refresher.refresh()
+        XCTAssertEqual(first, .transient)
+        XCTAssertEqual(e.session.refreshToken(), "rfr_one", "the stored refresh token is untouched")
+        XCTAssertEqual(e.secrets.get("refresh_token"), "rfr_one"); XCTAssertFalse(e.session.current.expired); XCTAssertEqual(e.session.current.token, "acc-1")
+        XCTAssertTrue(e.session.current.hasRefreshToken); XCTAssertTrue(e.session.current.loggedIn)
+        e.transport.enqueue(FakeRefreshTransport.ok(access: "acc-2", refresh: "rfr_two"))
+        let retry = await e.refresher.refresh()
+        XCTAssertEqual(retry, .refreshed)
+        XCTAssertEqual(e.transport.presented, ["rfr_one", "rfr_one"], "the retry presents the same old token (the server accepts a replay of it)")
+        XCTAssertEqual(e.session.refreshToken(), "rfr_two")
+    }
+}
