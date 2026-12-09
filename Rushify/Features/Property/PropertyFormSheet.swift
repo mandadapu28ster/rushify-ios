@@ -122,7 +122,7 @@ struct PropertyFormSheet: View {
                         .background(form.addressLine == a ? RColors.accent.opacity(0.14) : RColors.variant, in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).accessibilityAddTraits(form.addressLine == a ? .isSelected : []).propId("pf_addr_\(i)")
             }
-        }.propId("pf_addresses")
+        }.accessibilityElement(children: .contain).propId("pf_addresses")
     }
 
     private var uprnList: some View {
@@ -137,7 +137,7 @@ struct PropertyFormSheet: View {
                     }.padding(10).background(form.uprn == u ? RColors.accent.opacity(0.14) : RColors.variant, in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).accessibilityAddTraits(form.uprn == u ? .isSelected : []).propId("pf_uprn_\(i)")
             }
-        }.propId("pf_uprns")
+        }.accessibilityElement(children: .contain).propId("pf_uprns")
     }
 
     private func autoFillBlock(_ d: PropertyLookupDetail) -> some View {
@@ -146,7 +146,7 @@ struct PropertyFormSheet: View {
                 .font(.r(12)).foregroundStyle(RColors.accent)
             Button { form.autoFill(from: d) } label: { Text("Auto-fill purchase details") }.buttonStyle(RSecondaryButtonStyle()).propId("pf_autofill")
         }
-        .padding(12).background(RColors.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12)).propId("pf_staged")
+        .padding(12).background(RColors.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12)).accessibilityElement(children: .contain).propId("pf_staged")
     }
 
     private var kindPicker: some View {

@@ -182,7 +182,7 @@ private struct PropertyEmptyState: View {
             tip("Official Land Registry", "Auto-fill previous sales prices and register your property by Ordnance Survey UPRN.")
             tip("UK House Price Index", "Track valuation growth indexed to your local authority and property type.")
             tip("Dashboard Sync", "Seamlessly reflect your property's net equity inside your Net Worth Dashboard.")
-        }.propId("property_empty")
+        }.accessibilityElement(children: .contain).propId("property_empty")
     }
     private func tip(_ title: String, _ body: String) -> some View {
         RCard { Text(title).font(.r(13, .semibold)).foregroundStyle(RColors.gain); Muted(body) }
@@ -311,7 +311,7 @@ private struct PropertyStatCards: View {
             Num(value, color: color, size: 24, bold: true)
             Muted(foot)
         }
-        .accessibilityElement(children: .contain).propId("property_card_\(id)")
+        .accessibilityElement(children: .combine).propId("property_card_\(id)")
     }
 }
 
@@ -458,7 +458,7 @@ private struct PropertyBreakdownCard: View {
             row("4. Mortgage Interest Paid to Date (Financing Cost)", summary.interestPaidToDate, f[3], RColors.warn, "interest")
             Divider().overlay(Color.rHairline)
             HStack { Muted("Mortgage Term Elapsed:"); Spacer(); Text(PropertyFmt.termElapsed(summary)).font(.r(12, .semibold)).foregroundStyle(RColors.text).multilineTextAlignment(.trailing) }
-                .propId("property_term_elapsed")
+                .accessibilityElement(children: .combine).propId("property_term_elapsed")
         }
         .accessibilityElement(children: .contain).propId("property_breakdown")
     }

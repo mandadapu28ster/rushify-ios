@@ -9,7 +9,9 @@ import Foundation
 ///   nobeta     signed in, Property (Beta) is off for the account (no Property row in More)
 ///   property_empty / property_three   signed in; no tracked home / the maximum of three
 ///   property_forbidden   signed in with the flag on, but every /property call answers 403
-///   property_error / property_ratelimit / property_savefail / property_syncfail   one failing call each
+///   property_error / property_savefail / property_syncfail   one failing call each
+///   admin      signed in as an admin (admin notes on Home and More)
+///   snaptrade_link / snaptrade_reconnect / lightyear_reconnect / ai_nokey   one broker or AI status variant each (see `variants`)
 enum UITestMode {
     static var scenario: String? {
         #if DEBUG
@@ -27,7 +29,7 @@ enum UITestMode {
         let session = SessionManager(store: MemoryKeyValueStore(), secrets: MemoryKeyValueStore())
         if scenario != "signedout" {
             session.setServer("http://uitest.local:8040")
-            session.saveLogin(token: "uitest-token", me: Me(id: 7, email: "user@example.com", username: "TestUser", propertyBetaEnabled: scenario != "nobeta"))
+            session.saveLogin(token: "uitest-token", me: Me(id: 7, email: "user@example.com", username: "TestUser", role: scenario == "admin" ? "admin" : "user", propertyBetaEnabled: scenario != "nobeta"))
         }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [FixtureURLProtocol.self]
@@ -66,7 +68,16 @@ final class FixtureURLProtocol: URLProtocol {
         return name
     }
 
+    /// Scenario-specific replacements for single fixtures, so a screen's other states can be reached without a second copy of every file.
+    static let variants: [String: [String: String]] = [
+        "snaptrade_link": ["GET_api_snaptrade_status": #"{"snaptrade_configured":true,"snaptrade_needs_broker_link":true,"snaptrade_active_connections_count":0,"snaptrade_connections_count":0}"#],
+        "snaptrade_reconnect": ["GET_api_snaptrade_status": #"{"snaptrade_configured":true,"snaptrade_needs_reconnect":true,"snaptrade_active_connections_count":0,"snaptrade_connections_count":1,"snaptrade_disabled":[{"id":"c1","disabled":true,"broker_name":"Hargreaves Lansdown"}]}"#],
+        "lightyear_reconnect": ["GET_api_lightyear_status": #"{"connected":true,"status":"needs_reconnect","last_error":null,"holdings_count":3,"balance_rows":2,"manual_sync":{"max_per_24h":3,"used_in_window":1,"remaining":2}}"#],
+        "ai_nokey": ["GET_api_portfolio_credentials": #"{"gemini_configured":false,"openai_configured":false,"ai_provider":"gemini"}"#],
+    ]
+
     static func fixtureData(_ name: String) -> Data? {
+        if let scenario = UITestMode.scenario, let v = variants[scenario]?[name] { return Data(v.utf8) }
         let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "UITestFixtures") ?? Bundle.main.url(forResource: name, withExtension: "json")
         return url.flatMap { try? Data(contentsOf: $0) }
     }
