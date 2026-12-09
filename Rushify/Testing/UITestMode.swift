@@ -89,6 +89,10 @@ final class FixtureURLProtocol: URLProtocol {
         let publicPaths: Set<String> = ["/api/health", "/api/auth/login", "/api/auth/replace-password"]
         if UITestMode.scenario == "expired", hasAuth, !publicPaths.contains(path) { return (401, Data(#"{"detail":"Not authenticated"}"#.utf8)) }
         if path == "/api/health", UITestMode.scenario?.hasSuffix("healthfail") == true { return (503, Data(#"{"detail":"down"}"#.utf8)) }
+        // The app must ask for a mobile session and send a readable device name ("iPhone 16 Pro (iOS 26.4)", not just "iPhone").
+        if path == "/api/auth/login", !(body.contains("\"client\":\"mobile\"") && body.contains("(iOS ") && body.contains("\"platform\":\"ios\"")) {
+            return (400, Data(#"{"detail":"Login request is missing the mobile client fields"}"#.utf8))
+        }
         if path == "/api/auth/login", body.contains("wrong") { return (401, Data(#"{"detail":"Login failure try again."}"#.utf8)) }
         if path == "/api/auth/replace-password", body.contains("wrong") { return (401, Data(#"{"detail":"Incorrect password"}"#.utf8)) }
         if path.hasPrefix("/api/auth/devices"), let r = DeviceFixtureStore.shared.respond(method: method, path: path) { return r }

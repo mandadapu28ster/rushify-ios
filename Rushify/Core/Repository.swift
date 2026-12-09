@@ -47,7 +47,7 @@ final class Repository {
 
     /// Password is sent once and never stored; only the returned token is kept (Keychain).
     /// `client: mobile` asks for a short-lived access token plus a rotating refresh token (kept in the Keychain).
-    func login(username: String, password: String, deviceName: String = AuthPolicy.deviceName(name: nil, model: nil)) async throws {
+    func login(username: String, password: String, deviceName: String = DeviceNaming.current()) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["username": username, "password": password, "client": "mobile",
                                                                "device_name": deviceName, "platform": "ios"])
         let token: TokenResponse = try ApiClient.decode(try await api.send("POST", "api/auth/login", body: body, auth: false))

@@ -360,3 +360,28 @@ final class LoginSignOutDevicesTests: XCTestCase {
         XCTAssertTrue(vm.devices.isEmpty); XCTAssertEqual(vm.message, "That device was already signed out.")
     }
 }
+
+final class DeviceNamingTests: XCTestCase {
+    func testKnownHardwareBecomesAReadableModelWithTheOsVersion() {
+        XCTAssertEqual(DeviceNaming.display(machine: "iPhone17,1", systemVersion: "26.4.1"), "iPhone 16 Pro (iOS 26.4)")
+        XCTAssertEqual(DeviceNaming.display(machine: "iPhone14,7", systemVersion: "17.0"), "iPhone 14 (iOS 17.0)")
+    }
+    func testUnknownHardwareFallsBackToTheFamilyNeverTheRawIdentifier() {
+        XCTAssertEqual(DeviceNaming.display(machine: "iPhone99,9", systemVersion: "27.0"), "iPhone (iOS 27.0)")
+        XCTAssertEqual(DeviceNaming.display(machine: "iPad14,3", systemVersion: "26.1"), "iPad (iOS 26.1)")
+        XCTAssertEqual(DeviceNaming.display(machine: "arm64", systemVersion: "26.4"), "iPhone (iOS 26.4)")
+        XCTAssertEqual(DeviceNaming.display(machine: nil, systemVersion: nil), "iPhone")
+    }
+    func testSimulatorUsesTheSimulatedDeviceName() {
+        XCTAssertEqual(DeviceNaming.display(machine: "arm64", simulatorModel: "iPhone 17 Pro", systemVersion: "26.4.1"), "iPhone 17 Pro (iOS 26.4)")
+    }
+    func testVersionIsShortenedAndOddVersionsAreDropped() {
+        XCTAssertEqual(DeviceNaming.shortVersion("26.4.1"), "26.4"); XCTAssertEqual(DeviceNaming.shortVersion("17"), "17")
+        XCTAssertNil(DeviceNaming.shortVersion("")); XCTAssertNil(DeviceNaming.shortVersion("abc"))
+        XCTAssertEqual(DeviceNaming.display(machine: "iPhone17,1", systemVersion: "beta"), "iPhone 16 Pro")
+    }
+    func testTheNameIsCappedAndTheCurrentDeviceHasOne() {
+        XCTAssertLessThanOrEqual(DeviceNaming.display(machine: nil, simulatorModel: String(repeating: "x", count: 90), systemVersion: "26.4").count, 64)
+        let n = DeviceNaming.current(); XCTAssertFalse(n.isEmpty); XCTAssertTrue(n.contains("(iOS "), n)
+    }
+}
