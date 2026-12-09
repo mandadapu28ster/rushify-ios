@@ -589,12 +589,12 @@ final class PropertyLinkedHoldingUITests: PropertyUITestCase {
         app.navigationBars.buttons.firstMatch.tap(); waitFor(app.tabBars.firstMatch)
     }
 
-    func testALinkedLineShowsTheNoteAndFillsInTheBasisTheServerRequires() {
+    func testALinkedLineShowsTheNoteAndFillsInThePurchaseMonthAndDepositTheServerRequires() {
         openHoldingsLine("property_linked")
         XCTAssertEqual(label("f_linked_note"), "Linked to your Property page: editing this updates the home there too")
         XCTAssertEqual(value("f_home"), "402535")
-        XCTAssertFalse(value("f_opened").isEmpty, "opened date is filled in (the server refuses an edit without it)")
-        XCTAssertEqual(value("f_opening"), "402535")
+        XCTAssertEqual(value("f_opened"), "2022-01-01", "the home's purchase month (fixture: 2022-01), first day")
+        XCTAssertEqual(value("f_opening"), "35000", "the home's cash deposit, not its value")
         waitFor(el("f_basis_note"))
     }
 

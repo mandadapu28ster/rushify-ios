@@ -21,6 +21,9 @@ struct ManualWriteUi: Equatable { var busy = false; var message: String?; var er
 final class ManualViewModel: ObservableObject {
     @Published private(set) var ui = ManualWriteUi()
     @Published private(set) var details: [Int: ManualHoldingOut] = [:]
+    /// Linked home per holding id (nil = the Property list could not be read); `homeChecked` says the attempt is done.
+    @Published private(set) var linkedHomes: [Int: PropertyItem] = [:]
+    @Published private(set) var homeChecked: Set<Int> = []
     @Published private(set) var hits: [SymbolHit] = []
     @Published private(set) var quote: SymbolQuote?
     var today: () -> ManualDay = { ManualDay.today() }
@@ -36,6 +39,16 @@ final class ManualViewModel: ObservableObject {
     @discardableResult
     func loadDetails() -> Task<Void, Never> {
         Task { if let l = try? await repo.manualFetchHoldings() { details = Dictionary(l.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b }) } }
+    }
+
+    /// For a PROP_ line: reads the Property list once to find the home it is linked to. A failure (e.g. 403) just leaves the fields blank.
+    @discardableResult
+    func loadLinkedHome(holding id: Int) -> Task<Void, Never> {
+        Task {
+            if let pid = PropertyValuation.propertyId(fromHoldingSymbol: details[id]?.symbol),
+               let list = try? await repo.propertyList(), let h = list.properties.first(where: { $0.id == pid }) { linkedHomes[id] = h }
+            homeChecked.insert(id)
+        }
     }
 
     /// Same as the web: wait 350 ms after typing, and only search from 2 characters.
@@ -427,7 +440,7 @@ private struct ManualEditValuesForm: View {
     let id: Int, done: () -> Void, cancel: () -> Void
     var body: some View {
         Group {
-            if let m = vm.details[id] {
+            if let m = vm.details[id], !needsHome(m) || vm.homeChecked.contains(id) {
                 ManualEditValuesBody(m: m, vm: vm, id: id, done: done, cancel: cancel)
             } else {
                 ManualFormFrame(title: "Edit values", vm: vm) {
@@ -436,7 +449,13 @@ private struct ManualEditValuesForm: View {
                 }
             }
         }
-        .task { vm.loadDetails() }
+        .task {
+            await vm.loadDetails().value
+            if let m = vm.details[id], needsHome(m) { await vm.loadLinkedHome(holding: id).value }
+        }
+    }
+    private func needsHome(_ m: ManualHoldingOut) -> Bool {
+        PropertyValuation.isLinkedHolding(symbol: m.symbol) && m.exitDate == nil && (m.openedDate == nil || m.openingValueGbp == nil)
     }
 }
 
@@ -451,7 +470,7 @@ private struct ManualEditValuesBody: View {
 
     init(m: ManualHoldingOut, vm: ManualViewModel, id: Int, done: @escaping () -> Void, cancel: @escaping () -> Void) {
         self.m = m; self.vm = vm; self.id = id; self.done = done; self.cancel = cancel
-        _f = State(initialValue: ManualRules.formFrom(m))
+        _f = State(initialValue: ManualRules.formFrom(m, home: vm.linkedHomes[id]))
         _chart = State(initialValue: m.showOnWealthChart ?? true)
     }
 

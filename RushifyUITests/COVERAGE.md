@@ -2,7 +2,7 @@
 
 Generated from the accessibility identifiers in `Rushify/` and the identifiers referenced by `RushifyUITests/*UITests.swift`. Run with fixture mode (`RUSHIFY_UITEST`), never a server. `ScreenshotTourUITests` is opt-in (`RUSHIFY_TOUR=1`) and not counted.
 
-Last full run (own valuation + linked Holdings line work, `WORKERS=3 scripts/test-ios-fast.sh full`): 127 UI tests passed, 1 skipped (the tour), 0 failures; 618 unit tests passed, 0 failures (745 passed / 746 total).
+Last full run (own valuation + linked Holdings line, PROP_ prefill from the home's purchase month and deposit; `WORKERS=3 scripts/test-ios-fast.sh full`): 127 UI tests passed, 1 skipped (the tour), 0 failures; 621 unit tests passed, 0 failures (748 passed / 749 total).
 
 ## How to run
 
@@ -29,7 +29,7 @@ Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks 
 | Corporate actions, Connections, AI, Change password, Add holding | FeatureScreensUITests, AiStatesUITests |
 | Property (Beta): gate, 403, error, empty, screen, chart, overpayment, homes, 3-home cap, form, lookup, edit, remove | PropertyGateUITests, PropertyScreenUITests, PropertyChartUITests, PropertyHomesUITests, PropertyFormUITests |
 | Property: your own valuation (field empty + area-estimate note, new-home note, typing changes the note and shows "Use automatic estimate", button clears, save sends the figure, source caption + figures on the screen, reopen shows it, clearing goes back to the estimate, invalid input refused with nothing sent, add a home with a valuation, Remove still works) | PropertyValuationUITests |
-| Holdings line linked to a home (`property_linked` scenario: "Linked to your Property page" note, opened date / opening amount filled in for a PROP_ line, home value edit reaches the Property screen, zero refused, Property save shows on the Holdings line, ordinary property line has no note) | PropertyLinkedHoldingUITests |
+| Holdings line linked to a home (`property_linked` scenario: "Linked to your Property page" note, opened date = home's purchase month (YYYY-MM-01) and opening amount = its deposit filled in for a PROP_ line, home value edit reaches the Property screen, zero refused, Property save shows on the Holdings line, ordinary property line has no note) | PropertyLinkedHoldingUITests |
 | Version labels (Login, More footer) | VersionDisplayUITests |
 | Signed-in devices (list, This device marker, revoke + confirm, revoke this device signs out, empty, error, already-gone) | DevicesUITests |
 

@@ -215,7 +215,7 @@ enum ManualRules {
     }
 
     static let linkedHomeValueError = "Enter a home value above zero: it also sets the home's valuation on your Property page."
-    static let linkedBasisNote = "This line came from your Property page and has no opened date or opening amount yet, so today's date and the current value are filled in. Change them if you like."
+    static let linkedBasisNote = "This line came from your Property page and has no opened date or opening amount yet, so the home's purchase month and its cash deposit are filled in. Please check them."
 
     private static func cashLabel(_ f: NonListed) -> String { f.cashType == cashOther ? trim(f.cashTypeOther) : f.cashType }
 
@@ -318,8 +318,10 @@ enum ManualRules {
 
     /// Pre-fills the edit form from what the server stored.
     /// A line synced from the Property page ("PROP_<id>") has no opened date or opening amount, which the server requires on every edit
-    /// (400 otherwise) and the web form asks for: they are filled in (today, current home value) so the edit can go through.
-    static func formFrom(_ m: ManualHoldingOut, today: ManualDay = ManualDay.today()) -> NonListed {
+    /// (400 otherwise) and the web form asks for. They are filled in from the linked home (same as Android): opened date = first day of its
+    /// purchase month (never after today), opening amount = its cash deposit (a synced line is home value minus mortgage, so the deposit is the
+    /// net value at purchase). Without the home (Property list unreadable) they stay blank for the user to fill in.
+    static func formFrom(_ m: ManualHoldingOut, home: PropertyItem? = nil, today: ManualDay = ManualDay.today()) -> NonListed {
         let kind = ManualKind.of(m.assetKind) ?? .other
         let type = m.label ?? ""
         let known = cashTypes.first { $0.caseInsensitiveCompare(type) == .orderedSame }
@@ -332,8 +334,12 @@ enum ManualRules {
         f.openedDate = m.openedDate ?? ""; f.openingValue = plain(m.openingValueGbp); f.exitDate = m.exitDate ?? ""; f.exitValue = plain(m.exitValueGbp)
         f.symbol = m.symbol ?? ""
         if f.linkedToProperty && m.exitDate == nil {
-            if trim(f.openedDate).isEmpty { f.openedDate = today.iso; f.basisFilledIn = true }
-            if trim(f.openingValue).isEmpty { f.openingValue = f.homeValue; f.basisFilledIn = true }
+            if let home {
+                if trim(f.openedDate).isEmpty, let d = ManualDay.parse(String(home.purchaseDate.prefix(7)) + "-01") {
+                    f.openedDate = (d > today ? today : d).iso; f.basisFilledIn = true
+                }
+                if trim(f.openingValue).isEmpty { f.openingValue = plain(home.deposit); f.basisFilledIn = true }
+            }
         }
         return f
     }
