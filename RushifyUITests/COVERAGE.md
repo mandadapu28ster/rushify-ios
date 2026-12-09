@@ -2,7 +2,7 @@
 
 Generated from the accessibility identifiers in `Rushify/` and the identifiers referenced by `RushifyUITests/*UITests.swift`. Run with fixture mode (`RUSHIFY_UITEST`), never a server. `ScreenshotTourUITests` is opt-in (`RUSHIFY_TOUR=1`) and not counted.
 
-Last full run (after the refresh-token and Signed-in devices work): 112 UI tests executed, 1 skipped (the tour), 0 failures; full unit suite 581 tests, 0 failures.
+Last full run (own valuation + linked Holdings line work, `WORKERS=3 scripts/test-ios-fast.sh full`): 127 UI tests passed, 1 skipped (the tour), 0 failures; 618 unit tests passed, 0 failures (745 passed / 746 total).
 
 ## How to run
 
@@ -28,6 +28,8 @@ Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks 
 | Performance (growth, benchmarks, dividends) | FeatureScreensUITests, PerformanceControlsUITests |
 | Corporate actions, Connections, AI, Change password, Add holding | FeatureScreensUITests, AiStatesUITests |
 | Property (Beta): gate, 403, error, empty, screen, chart, overpayment, homes, 3-home cap, form, lookup, edit, remove | PropertyGateUITests, PropertyScreenUITests, PropertyChartUITests, PropertyHomesUITests, PropertyFormUITests |
+| Property: your own valuation (field empty + area-estimate note, new-home note, typing changes the note and shows "Use automatic estimate", button clears, save sends the figure, source caption + figures on the screen, reopen shows it, clearing goes back to the estimate, invalid input refused with nothing sent, add a home with a valuation, Remove still works) | PropertyValuationUITests |
+| Holdings line linked to a home (`property_linked` scenario: "Linked to your Property page" note, opened date / opening amount filled in for a PROP_ line, home value edit reaches the Property screen, zero refused, Property save shows on the Holdings line, ordinary property line has no note) | PropertyLinkedHoldingUITests |
 | Version labels (Login, More footer) | VersionDisplayUITests |
 | Signed-in devices (list, This device marker, revoke + confirm, revoke this device signs out, empty, error, already-gone) | DevicesUITests |
 
@@ -37,6 +39,9 @@ Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks 
 |---|---|---|
 | `\(id)_error` | AppFlowUITests, FeatureScreensUITests, GapUITests, HoldingsSyncUITests, PolishUITests, PropertyUITests | PropertyFormSheet.swift |
 | `\(idPrefix)_\(t.lowercased())` | AppFlowUITests, FeatureScreensUITests, GapUITests, HoldingsSyncUITests, PolishUITests, PropertyUITests | DesignSystem.swift |
+| `f_basis_note` | PropertyUITests | ManualWrite.swift |
+| `f_linked_note` | PropertyUITests | ManualWrite.swift |
+| `form_error` | PropertyUITests | ManualWrite.swift |
 | `\(tagPrefix)\(o.value)` | AppFlowUITests, FeatureScreensUITests, GapUITests, HoldingsSyncUITests, PolishUITests, PropertyUITests | ManualWrite.swift |
 | `accounts_summary` | HoldingsSyncUITests | HoldingsScreen.swift |
 | `add_kind_\(k.api)` | FeatureScreensUITests | ManualWrite.swift |
@@ -102,6 +107,10 @@ Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks 
 | `pf_title` | PropertyUITests | PropertyFormSheet.swift |
 | `pf_type_\(k.rawValue)` | PropertyUITests | PropertyFormSheet.swift |
 | `pf_uprn_\(i)` | PropertyUITests | PropertyFormSheet.swift |
+| `pf_use_estimate` | PropertyUITests | PropertyFormSheet.swift |
+| `pf_valuation` | PropertyUITests | PropertyFormSheet.swift |
+| `pf_valuation_error` (via `\(id)_error`) | PropertyUITests | PropertyFormSheet.swift |
+| `pf_valuation_note` | PropertyUITests | PropertyFormSheet.swift |
 | `property_add` | PropertyUITests | PropertyScreen.swift |
 | `property_add_first` | PropertyUITests | PropertyScreen.swift |
 | `property_address` | PropertyUITests | PropertyScreen.swift |
@@ -138,6 +147,7 @@ Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks 
 | `property_sales_history` | PropertyUITests | PropertyScreen.swift |
 | `property_sales_sheet` | PropertyUITests | PropertyScreen.swift |
 | `property_settings` | PropertyUITests | PropertyScreen.swift |
+| `property_valuation_source` | PropertyUITests | PropertyScreen.swift |
 | `property_sync_dashboard` | PropertyUITests | PropertyScreen.swift |
 | `property_sync_message` | PropertyUITests | PropertyScreen.swift |
 | `property_term_elapsed` | PropertyUITests | PropertyScreen.swift |
@@ -209,7 +219,6 @@ These ids exist in the app but no UI test taps or asserts them by id. Many are r
 | `equity_totals` | PerformanceScreen.swift | not yet covered |
 | `exposure_hint` | HoldingsScreen.swift | not yet covered |
 | `f_chart` | ManualWrite.swift | not yet covered |
-| `form_error` | ManualWrite.swift | not yet covered |
 | `growth_selected` | PerformanceScreen.swift | not yet covered |
 | `growth_total` | PerformanceScreen.swift | not yet covered |
 | `health_gauge` | PulseScreen.swift | not yet covered |
