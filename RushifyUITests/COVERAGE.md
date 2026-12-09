@@ -2,7 +2,7 @@
 
 Generated from the accessibility identifiers in `Rushify/` and the identifiers referenced by `RushifyUITests/*UITests.swift`. Run with fixture mode (`RUSHIFY_UITEST`), never a server. `ScreenshotTourUITests` is opt-in (`RUSHIFY_TOUR=1`) and not counted.
 
-Last full run: 101 UI tests executed, 1 skipped (the tour), 0 failures; the Version/Performance/AppFlow additions re-run: 13 passed.
+Last full run (after the refresh-token and Signed-in devices work): 112 UI tests executed, 1 skipped (the tour), 0 failures; full unit suite 581 tests, 0 failures.
 
 ## Screens covered (by test class)
 
@@ -18,6 +18,7 @@ Last full run: 101 UI tests executed, 1 skipped (the tour), 0 failures; the Vers
 | Corporate actions, Connections, AI, Change password, Add holding | FeatureScreensUITests, AiStatesUITests |
 | Property (Beta): gate, 403, error, empty, screen, chart, overpayment, homes, 3-home cap, form, lookup, edit, remove | PropertyGateUITests, PropertyScreenUITests, PropertyChartUITests, PropertyHomesUITests, PropertyFormUITests |
 | Version labels (Login, More footer) | VersionDisplayUITests |
+| Signed-in devices (list, This device marker, revoke + confirm, revoke this device signs out, empty, error, already-gone) | DevicesUITests |
 
 ## Controls referenced by a test
 
@@ -240,6 +241,23 @@ These ids exist in the app but no UI test taps or asserts them by id. Many are r
 | `watch_news_\(it.yahooSymbol)` | PulseScreen.swift | not yet covered |
 | `watch_refresh_message` | PulseScreen.swift | not yet covered |
 | `watch_remove_\(it.yahooSymbol)` | PulseScreen.swift | not yet covered |
+
+## Signed-in devices controls (DevicesUITests)
+
+| Identifier | Test |
+|---|---|
+| `menu_devices` | testRowInMoreOpensTheScreenAndListsThisDeviceFirst |
+| `devices_list`, `device_row_<id>`, `device_name_<id>` | testRowInMore..., testOnlyThisDeviceListed |
+| `device_this_<id>` (This device marker) | testRowInMore..., testOnlyThisDeviceListed |
+| `device_revoke_<id>` + confirm alert (Cancel / Sign out) | testRevokingAnotherDeviceAsksFirstAndRemovesIt, testRevokingThisDeviceSignsYouOut |
+| `devices_empty` | testEmptyList |
+| `devices_error` + Try again | testLoadFailureShowsTheMessageAndRetry |
+| `devices_message` | testRevokingADeviceThatIsAlreadyGoneExplainsAndRemovesIt |
+| `devices_loading` | not covered (fixtures answer instantly) |
+
+## Rotating refresh tokens (unit tests only)
+
+Refresh, retry and background behaviour has no UI test, because UI-test mode serves canned responses with no real token expiry. It is covered by `RushifyTests/Auth/RefreshTokenTests.swift` (fake transport): proactive threshold, 401 then refresh then one retry, single flight, rotation persisted across relaunch, sign-out only for invalid/expired/reused/revoked/inactive and never for 429/5xx/network, background scheduling decision, legacy session migration, tokens never in descriptions or the preferences store. The BGAppRefreshTask itself (system scheduling) is not run in any test.
 
 ## Not covered at all
 
