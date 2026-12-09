@@ -160,7 +160,7 @@ final class PropertyValidationTests: XCTestCase {
         XCTAssertNil(problem("2026-12"), "the current month is allowed")
     }
     func testNumbersAcceptPoundsAndCommas() {
-        XCTAssertEqual(PropertyNumbers.parse("£1,250.50"), d("1250.50")); XCTAssertEqual(PropertyNumbers.parse(" 300000 "), 300000); XCTAssertNil(PropertyNumbers.parse("")); XCTAssertNil(PropertyNumbers.parse("1.2.3"))
+        XCTAssertEqual(PropertyNumbers.parse("£1,250.50"), d("1250.50")); XCTAssertEqual(PropertyNumbers.parse(" 300000 "), 300000); XCTAssertNil(PropertyNumbers.parse("")); XCTAssertNil(PropertyNumbers.parse("1.2.3")); XCTAssertNil(PropertyNumbers.parse("4.5abc")); XCTAssertNil(PropertyNumbers.parse("--5")); XCTAssertEqual(PropertyNumbers.parse(".5"), d("0.5")); XCTAssertEqual(PropertyNumbers.parse("7."), 7)
         XCTAssertEqual(PropertyNumbers.plain(350000), "350000"); XCTAssertEqual(PropertyNumbers.plain(d("4.5")), "4.5")
         var f = valid(); f.price = "£350,000"; f.deposit = "35,000"; XCTAssertTrue(f.validate(now: now).isEmpty)
     }
@@ -266,7 +266,7 @@ final class OverpaymentSimTests: XCTestCase {
     }
     func testTimelineIsThinnedForTheChart() {
         let s = OverpaymentSim.run(balance: 400_000, valuation: 500_000, annualRate: 4.5, basePayment: 1800, interestOnly: false, lastDate: "2026-09", overpayment: 0)
-        XCTAssertLessThanOrEqual(s.timeline.count, 130); XCTAssertGreaterThan(s.timeline.count, 20)
+        XCTAssertLessThanOrEqual(s.timeline.count, 160, "at most 480 months, every third one"); XCTAssertGreaterThan(s.timeline.count, 20)
         XCTAssertEqual(s.timeline.first?.date, "2026-10")
     }
     func testRunsFromACalculationAndUsesTheHomesOwnRate() {

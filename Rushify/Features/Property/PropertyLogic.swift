@@ -186,7 +186,8 @@ enum PropertyNumbers {
     /// "£1,250.50" -> 1250.50. nil when empty or not a number.
     static func parse(_ s: String) -> Decimal? {
         let t = s.replacingOccurrences(of: "£", with: "").replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
-        if t.isEmpty { return nil }
+        // Decimal(string:) stops at the first bad character ("4.5abc" -> 4.5), so check the whole text first.
+        guard !t.isEmpty, t.range(of: #"^-?(\d+\.?\d*|\.\d+)$"#, options: .regularExpression) != nil else { return nil }
         return Decimal(string: t, locale: Locale(identifier: "en_US_POSIX"))
     }
     static func double(_ d: Decimal) -> Double { NSDecimalNumber(decimal: d).doubleValue }       // request body only
