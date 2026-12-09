@@ -347,6 +347,17 @@ final class LoginSignOutDevicesTests: XCTestCase {
         let del = MockURLProtocol.seen().last!; XCTAssertEqual(del.httpMethod, "DELETE"); XCTAssertTrue(del.url!.path.hasSuffix("/api/auth/devices/f2"))
     }
 
+    func testSessionEndDateShowsTheYearOnlyWhenItIsNotThisYear() {
+        let utc = TimeZone(identifier: "UTC")!
+        let now = Date(timeIntervalSince1970: 1_796_817_600)               // 2026-12-09 12:00 UTC
+        let sameYear = Date(timeIntervalSince1970: 1_798_200_300)          // 2026-12-25 12:05 UTC
+        let nextYear = Date(timeIntervalSince1970: 1_827_921_933)          // 2027-12-04 12:05:33 UTC
+        XCTAssertEqual(DevicesText.endDate(sameYear, now: now, zone: utc), "25 Dec, 12:05")
+        XCTAssertEqual(DevicesText.endDate(nextYear, now: now, zone: utc), "4 Dec 2027, 12:05")
+        XCTAssertNil(DevicesText.endDate(nil, now: now, zone: utc))
+        XCTAssertEqual(DevicesText.endDate(sameYear, now: nextYear, zone: utc), "25 Dec 2026, 12:05", "a past year keeps its year too")
+    }
+
     @MainActor func testRevokingThisDeviceSignsOutButAnotherJustLeavesTheList() async {
         let env = TestEnv(); var signedOut = 0
         let vm = DevicesViewModel(repo: env.repo) { signedOut += 1 }

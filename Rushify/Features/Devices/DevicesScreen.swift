@@ -56,7 +56,7 @@ struct DevicesScreen: View {
             }
             Muted(DevicesText.platformLabel(d.platform))
             Muted("Signed in \(Fmt.stamp(d.signedInAt)) · last used \(Fmt.stamp(d.lastUsedAt))")
-            if let exp = d.sessionExpiresAt { Muted("Sign-in ends \(Fmt.stamp(exp)) at the latest") }
+            if let end = DevicesText.endDate(d.sessionExpiresAt) { Muted("Sign-in ends \(end) at the latest").accessibilityIdentifier("device_ends_\(d.id)") }
             Button { confirming = d } label: { Text(vm.busyId == d.id ? "Signing out…" : (d.current ? "Sign out of this device" : "Sign out this device")) }
                 .buttonStyle(RSecondaryButtonStyle()).disabled(vm.busyId != nil).padding(.top, 6)
                 .accessibilityIdentifier("device_revoke_\(d.id)")

@@ -29,6 +29,16 @@ enum DevicesText {
     static func confirmMessage(_ d: SignedInDevice) -> String {
         d.current ? "You will be signed out here and need to sign in again." : "That device will have to sign in again."
     }
+    /// "4 Dec, 12:05" in the current year, "4 Dec 2027, 12:05" in any other year (the sign-in cap is up to a year away, so it
+    /// must never read as a date in the past). nil in, nil out.
+    static func endDate(_ d: Date?, now: Date = Date(), zone: TimeZone = .current) -> String? {
+        guard let d else { return nil }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let sameYear = cal.component(.year, from: d) == cal.component(.year, from: now)
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = zone
+        f.dateFormat = sameYear ? "d MMM, HH:mm" : "d MMM yyyy, HH:mm"
+        return f.string(from: d)
+    }
     /// This device first, then most recently used.
     static func sorted(_ list: [SignedInDevice]) -> [SignedInDevice] {
         list.sorted { a, b in
