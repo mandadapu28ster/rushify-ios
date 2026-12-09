@@ -18,12 +18,15 @@ extension TokenResponse: Decodable {
 
 struct Me: Equatable {
     var id = 0; var email = ""; var username = ""; var role = "user"; var baseCurrency = "GBP"; var snaptradeConfigured = false
+    /// Property (Beta) is on for this account (the server also reports true for admins). Missing means off.
+    var propertyBetaEnabled = false
 }
 extension Me: Decodable {
     init(from decoder: Decoder) throws {
         let f = try Fields(decoder)
         id = f.int("id") ?? 0; email = f.str("email") ?? ""; username = f.str("username") ?? ""; role = f.str("role") ?? "user"
         baseCurrency = f.str("base_currency") ?? "GBP"; snaptradeConfigured = f.bool("snaptrade_configured") ?? false
+        propertyBetaEnabled = f.bool("property_beta_enabled") ?? false
     }
 }
 

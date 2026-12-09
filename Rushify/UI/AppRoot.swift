@@ -132,5 +132,7 @@ struct MainTabs: View {
         }
         // Like the web: when the app opens, refresh Monzo if the server says its last sync is older than 6 hours.
         .task(id: session.state.cacheScope) { _ = await syncMonzoRefreshIfStale(repo: container.repo) }
+        // Feature flags (Property Beta) can change on the server: re-read the profile when the app opens.
+        .task(id: session.state.cacheScope) { await container.repo.refreshProfile() }
     }
 }

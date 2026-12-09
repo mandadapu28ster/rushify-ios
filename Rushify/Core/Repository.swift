@@ -34,6 +34,9 @@ final class Repository {
         return Cached(value: fresh, fetchedAt: now)
     }
 
+    /// Saves a response that did not come through `refresh` (a POST that only reads, like the property calculation).
+    func remember(_ name: String, data: Data) async { await cache.put(CacheEntry(key: key(name), body: data, fetchedAt: clock())) }
+
     func wipeCache() async { await cache.clear() }
 
     // MARK: Auth
@@ -48,6 +51,12 @@ final class Repository {
         let token: TokenResponse = try ApiClient.decode(try await api.send("POST", "api/auth/login", body: body, auth: false))
         let me: Me = try ApiClient.decode(try await api.send("GET", "api/auth/me", auth: false, bearer: token.accessToken))
         session.saveLogin(token: token.accessToken, me: me)
+    }
+
+    /// Re-reads the signed-in profile (role, feature flags). Failures keep what is stored, so being offline never hides a feature.
+    func refreshProfile() async {
+        guard let me: Me = try? ApiClient.decode(try await api.send("GET", "api/auth/me")) else { return }
+        session.updateProfile(me)
     }
 
     /// Debug builds only: sign in with an existing token (used to test against a real account without typing a password).

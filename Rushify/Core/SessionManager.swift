@@ -7,6 +7,7 @@ struct SessionState: Equatable {
     var username: String?
     var role: String?
     var baseCurrency = "GBP"
+    var propertyBetaEnabled = false
     var expired = false
 
     var isAdmin: Bool { role?.lowercased() == "admin" }
@@ -28,7 +29,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         self.store = store; self.secrets = secrets
         let s = SessionState(
             serverUrl: store.get(K.server), token: secrets.get(K.token), userId: store.get(K.userId).flatMap(Int.init),
-            username: store.get(K.username), role: store.get(K.role), baseCurrency: store.get(K.ccy) ?? "GBP")
+            username: store.get(K.username), role: store.get(K.role), baseCurrency: store.get(K.ccy) ?? "GBP", propertyBetaEnabled: store.get(K.propertyBeta) == "1")
         _current = s; state = s
     }
 
@@ -44,7 +45,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         if url == _current.serverUrl { return false }
         secrets.put(K.token, nil)
-        [K.userId, K.username, K.role].forEach { store.put($0, nil) }
+        [K.userId, K.username, K.role, K.propertyBeta].forEach { store.put($0, nil) }
         store.put(K.server, url)
         publish(SessionState(serverUrl: url))
         return true
@@ -54,9 +55,21 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         secrets.put(K.token, token)
         store.put(K.userId, String(me.id)); store.put(K.username, me.username); store.put(K.ccy, me.baseCurrency); store.put(K.role, me.role)
+        store.put(K.propertyBeta, me.propertyBetaEnabled ? "1" : nil)
         var s = _current
         s.token = token; s.userId = me.id; s.username = me.username; s.role = me.role; s.baseCurrency = me.baseCurrency; s.expired = false
+        s.propertyBetaEnabled = me.propertyBetaEnabled
         publish(s)
+    }
+
+    /// Refreshes what the server says about the signed-in user (role, currency, feature flags) without touching the token.
+    func updateProfile(_ me: Me) {
+        lock.lock(); defer { lock.unlock() }
+        guard _current.token != nil, _current.userId == me.id else { return }
+        store.put(K.role, me.role); store.put(K.ccy, me.baseCurrency); store.put(K.propertyBeta, me.propertyBetaEnabled ? "1" : nil)
+        var s = _current
+        s.role = me.role; s.baseCurrency = me.baseCurrency; s.propertyBetaEnabled = me.propertyBetaEnabled
+        if s != _current { publish(s) }
     }
 
     /// Single-flight: concurrent 401s clear the session once. Returns true for the caller that cleared it.
@@ -72,15 +85,15 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
     func logout() {
         lock.lock(); defer { lock.unlock() }
         secrets.put(K.token, nil)
-        [K.userId, K.username, K.role].forEach { store.put($0, nil) }
-        var s = _current; s.token = nil; s.userId = nil; s.username = nil; s.role = nil; s.expired = false
+        [K.userId, K.username, K.role, K.propertyBeta].forEach { store.put($0, nil) }
+        var s = _current; s.token = nil; s.userId = nil; s.username = nil; s.role = nil; s.propertyBetaEnabled = false; s.expired = false
         publish(s)
     }
 
     func clearServer() {
         lock.lock(); defer { lock.unlock() }
         secrets.put(K.token, nil)
-        [K.server, K.userId, K.username, K.role].forEach { store.put($0, nil) }
+        [K.server, K.userId, K.username, K.role, K.propertyBeta].forEach { store.put($0, nil) }
         publish(SessionState())
     }
 
@@ -99,6 +112,6 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
 
     private enum K {
         static let server = "server", token = "token", userId = "user_id", username = "username", ccy = "ccy"
-        static let role = "role", ack = "ack:", hide = "hide"
+        static let propertyBeta = "property_beta", role = "role", ack = "ack:", hide = "hide"
     }
 }

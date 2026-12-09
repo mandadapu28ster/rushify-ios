@@ -14,7 +14,7 @@ struct ComingSoonView: View {
 }
 
 enum MoreDest: String, CaseIterable, Hashable {
-    case holdings, sync, ai, performance, corporate, connections, addHolding, password
+    case holdings, sync, ai, performance, corporate, connections, addHolding, password, property
     var title: String {
         switch self {
         case .holdings: return "Holdings"
@@ -25,6 +25,7 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return "Connections & keys"
         case .addHolding: return "Add holding"
         case .password: return "Change password"
+        case .property: return "Property"
         }
     }
     var section: RSection {
@@ -37,6 +38,7 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return .connections
         case .addHolding: return .addHolding
         case .password: return .password
+        case .property: return .property
         }
     }
     var subtitle: String {
@@ -49,7 +51,15 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return "Trading 212, SnapTrade, Lightyear, Monzo and AI status"
         case .addHolding: return "Stock or ETF lot, property, cash savings, other asset"
         case .password: return "Sign in again with a new password"
+        case .property: return "UK home equity, mortgage, LTV and overpayments"
         }
+    }
+}
+
+extension MoreDest {
+    /// The rows to show: Property (Beta) only for accounts the server enabled it for.
+    static func visible(propertyBeta: Bool) -> [MoreDest] {
+        allCases.filter { $0 != .property || PropertyAccess.isVisible(betaEnabled: propertyBeta) }
     }
 }
 
@@ -79,7 +89,7 @@ struct MoreView: View {
                         }
                     }
                     RCard {
-                        ForEach(MoreDest.allCases, id: \.self) { d in
+                        ForEach(MoreDest.visible(propertyBeta: session.state.propertyBetaEnabled), id: \.self) { d in
                             NavigationLink(value: d) {
                                 HStack(spacing: 12) {
                                     Image(systemName: d.section.symbol).font(.r(15, .semibold)).foregroundStyle(d.section.tint)
@@ -87,7 +97,10 @@ struct MoreView: View {
                                         .background(d.section.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 9))
                                         .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(d.title).font(.r(16)).foregroundStyle(RColors.text)
+                                        HStack(spacing: 6) {
+                                            Text(d.title).font(.r(16)).foregroundStyle(RColors.text)
+                                            if d == .property { BetaBadge() }
+                                        }
                                         Muted(d.subtitle)
                                     }
                                     Spacer()
@@ -173,6 +186,7 @@ struct MoreView: View {
         case .password:
             // The screen signs the user out itself once the password changed (the old token is revoked).
             ChangePasswordScreen(repo: repo, session: session, onChanged: {}).background(RColors.bg)
+        case .property: PropertyScreen(repo: repo, session: session).background(RColors.bg)
         }
     }
 }

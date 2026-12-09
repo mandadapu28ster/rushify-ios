@@ -6,6 +6,10 @@ import Foundation
 ///   signedout  fresh install: Connect screen, then Login against the canned server
 ///   expired    signed in, but every authenticated call answers 401 (session expiry)
 ///   locked     signed in with the app lock on, so the lock screen shows first
+///   nobeta     signed in, Property (Beta) is off for the account (no Property row in More)
+///   property_empty / property_three   signed in; no tracked home / the maximum of three
+///   property_forbidden   signed in with the flag on, but every /property call answers 403
+///   property_error / property_ratelimit / property_savefail / property_syncfail   one failing call each
 enum UITestMode {
     static var scenario: String? {
         #if DEBUG
@@ -23,7 +27,7 @@ enum UITestMode {
         let session = SessionManager(store: MemoryKeyValueStore(), secrets: MemoryKeyValueStore())
         if scenario != "signedout" {
             session.setServer("http://uitest.local:8040")
-            session.saveLogin(token: "uitest-token", me: Me(id: 7, email: "user@example.com", username: "TestUser"))
+            session.saveLogin(token: "uitest-token", me: Me(id: 7, email: "user@example.com", username: "TestUser", propertyBetaEnabled: scenario != "nobeta"))
         }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [FixtureURLProtocol.self]
@@ -62,14 +66,25 @@ final class FixtureURLProtocol: URLProtocol {
         return name
     }
 
+    static func fixtureData(_ name: String) -> Data? {
+        let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "UITestFixtures") ?? Bundle.main.url(forResource: name, withExtension: "json")
+        return url.flatMap { try? Data(contentsOf: $0) }
+    }
+
     static func respond(method: String, path: String, query: String?, hasAuth: Bool, body: String) -> (status: Int, data: Data) {
         let publicPaths: Set<String> = ["/api/health", "/api/auth/login", "/api/auth/replace-password"]
         if UITestMode.scenario == "expired", hasAuth, !publicPaths.contains(path) { return (401, Data(#"{"detail":"Not authenticated"}"#.utf8)) }
         if path == "/api/auth/login", body.contains("wrong") { return (401, Data(#"{"detail":"Login failure try again."}"#.utf8)) }
         if path == "/api/auth/replace-password", body.contains("wrong") { return (401, Data(#"{"detail":"Incorrect password"}"#.utf8)) }
+        if path.hasPrefix("/api/property"), let r = PropertyFixtureStore.shared.respond(method: method, path: path, body: body) { return r }
         let name = fixtureName(method: method, path: path, query: query)
-        if let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "UITestFixtures") ?? Bundle.main.url(forResource: name, withExtension: "json"),
-           let data = try? Data(contentsOf: url) { return (200, data) }
+        if var data = fixtureData(name) {
+            // The profile fixture has Property (Beta) on; the `nobeta` scenario turns it off.
+            if name == "GET_api_auth_me", UITestMode.scenario == "nobeta" {
+                data = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\"property_beta_enabled\":true", with: "\"property_beta_enabled\":false").utf8)
+            }
+            return (200, data)
+        }
         switch method {
         case "GET": return (404, Data(#"{"detail":"No fixture for \#(name)"}"#.utf8))
         case "DELETE": return (204, Data())
