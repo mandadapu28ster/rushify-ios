@@ -28,6 +28,9 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        # Background refresh of the rotating sign-in token (see Core/BackgroundRefresh.swift).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.rushify.mobile.refresh]
         ITSAppUsesNonExemptEncryption: false
         NSFaceIDUsageDescription: "Rushify uses Face ID to keep your portfolio private when the app lock is on."
         # The server is typically a plain http://host:port address that the user types in, so ATS must allow it.

@@ -36,12 +36,14 @@ enum HTTPConfig {
 }
 
 /// HTTP client for the Rushify server: base URL and bearer token come from the session; a 401 on a signed-in call ends the session.
-final class ApiClient {
+final class ApiClient: RefreshTransport {
     let session: SessionManager
     private let urlSession: URLSession
     /// Overload (503) retries for reads: attempts after the first, longest wait, and the sleeper (injectable for tests).
     var maxOverloadRetries = 2
     var maxRetryWait: TimeInterval = 5
+    /// Set for the real app: renews the access token before it expires and after a 401. Nil keeps the plain "401 ends the session" behaviour.
+    var refresher: TokenRefresher?
     var sleep: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
 
     init(session: SessionManager, urlSession: URLSession? = nil) {
@@ -60,7 +62,14 @@ final class ApiClient {
     @discardableResult
     func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
               auth: Bool = true, bearer: String? = nil, baseURL: String? = nil) async throws -> Data {
-        let state = session.current
+        var state = session.current
+        let usesSession = auth && bearer == nil && baseURL == nil
+        if usesSession, let refresher, state.token != nil {
+            switch await refresher.refreshIfNeeded() {
+            case .signedOut: throw ApiError.sessionExpired
+            default: state = session.current       // refreshed, or transient: carry on with what is stored
+            }
+        }
         guard let base = baseURL ?? state.serverUrl, var comps = URLComponents(string: base) else { throw ApiError.network("No server configured") }
         comps.path = path.hasPrefix("/") ? path : "/" + path
         comps.queryItems = query.isEmpty ? nil : query
@@ -77,6 +86,7 @@ final class ApiClient {
         req.httpShouldHandleCookies = false
 
         var attempt = 0
+        var renewed = false
         while true {
             let data: Data, response: URLResponse
             do { (data, response) = try await urlSession.data(for: req) }
@@ -94,10 +104,39 @@ final class ApiClient {
                 continue
             }
             let signedIn = auth && bearer == nil && state.token != nil
-            if http.statusCode == 401 && signedIn { session.expire() }
+            if http.statusCode == 401 && signedIn {
+                if usesSession, let refresher, !renewed, state.hasRefreshToken {
+                    renewed = true
+                    switch await refresher.refreshAfterRejection(of: state.token) {
+                    case .refreshed:
+                        state = session.current
+                        if let t = state.token { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
+                        continue                                      // retry this request once with the new token
+                    case .signedOut: throw ApiError.sessionExpired
+                    case .transient: throw ApiError.network("Couldn't renew your session right now. Check your connection and try again.")
+                    case .notApplicable: break
+                    }
+                }
+                session.expire()
+            }
             throw ApiErrors.map(status: http.statusCode, body: data, hadAuth: auth && bearer == nil && (state.token != nil || state.expired),
                                 path: path, retryAfter: retryAfter)
         }
+    }
+
+    /// POST api/auth/refresh: no Authorization header, and a 401 here never goes through the "401 ends the session" path.
+    func postRefresh(refreshToken: String) async -> RefreshHTTPResult {
+        guard let base = session.current.serverUrl, var comps = URLComponents(string: base),
+              let body = try? JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken]) else { return RefreshHTTPResult(status: nil, data: Data()) }
+        comps.path = "/api/auth/refresh"
+        guard let url = comps.url else { return RefreshHTTPResult(status: nil, data: Data()) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"; req.timeoutInterval = 30; req.httpBody = body; req.httpShouldHandleCookies = false
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await urlSession.data(for: req)
+            return RefreshHTTPResult(status: (response as? HTTPURLResponse)?.statusCode, data: data)
+        } catch { return RefreshHTTPResult(status: nil, data: Data()) }
     }
 
     func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as type: T.Type = T.self) async throws -> T {

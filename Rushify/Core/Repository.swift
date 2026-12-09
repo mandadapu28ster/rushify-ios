@@ -46,11 +46,30 @@ final class Repository {
     }
 
     /// Password is sent once and never stored; only the returned token is kept (Keychain).
-    func login(username: String, password: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
+    /// `client: mobile` asks for a short-lived access token plus a rotating refresh token (kept in the Keychain).
+    func login(username: String, password: String, deviceName: String = AuthPolicy.deviceName(name: nil, model: nil)) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["username": username, "password": password, "client": "mobile",
+                                                               "device_name": deviceName, "platform": "ios"])
         let token: TokenResponse = try ApiClient.decode(try await api.send("POST", "api/auth/login", body: body, auth: false))
         let me: Me = try ApiClient.decode(try await api.send("GET", "api/auth/me", auth: false, bearer: token.accessToken))
-        session.saveLogin(token: token.accessToken, me: me)
+        session.saveLogin(tokens: token, me: me)
+    }
+
+    /// Sign out: the local session is cleared at once; the server is told best-effort so this device's refresh token dies there too.
+    func signOut() async {
+        let refresh = session.refreshToken(), server = session.current.serverUrl
+        session.logout()
+        guard let refresh, let server, let body = try? JSONSerialization.data(withJSONObject: ["refresh_token": refresh]) else { return }
+        _ = try? await api.send("POST", "api/auth/logout", body: body, auth: false, baseURL: server)
+    }
+
+    func devices() async throws -> [SignedInDevice] {
+        let list: SignedInDevices = try ApiClient.decode(try await api.send("GET", "api/auth/devices"))
+        return list.devices
+    }
+
+    func revokeDevice(id: String) async throws {
+        try await api.send("DELETE", "api/auth/devices/\(id)")
     }
 
     /// Re-reads the signed-in profile (role, feature flags). Failures keep what is stored, so being offline never hides a feature.

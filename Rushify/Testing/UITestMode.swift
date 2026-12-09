@@ -11,6 +11,7 @@ import Foundation
 ///   property_forbidden   signed in with the flag on, but every /property call answers 403
 ///   property_error / property_savefail / property_syncfail   one failing call each
 ///   healthfail / signedout_healthfail   GET api/health answers 503 (server version unavailable), signed in / on the Login screen
+///   devices_single / devices_empty / devices_error / devices_gone   Signed-in devices screen variants (see DeviceFixtureStore)
 ///   admin      signed in as an admin (admin notes on Home and More)
 ///   snaptrade_link / snaptrade_reconnect / lightyear_reconnect / ai_nokey   one broker or AI status variant each (see `variants`)
 enum UITestMode {
@@ -90,6 +91,8 @@ final class FixtureURLProtocol: URLProtocol {
         if path == "/api/health", UITestMode.scenario?.hasSuffix("healthfail") == true { return (503, Data(#"{"detail":"down"}"#.utf8)) }
         if path == "/api/auth/login", body.contains("wrong") { return (401, Data(#"{"detail":"Login failure try again."}"#.utf8)) }
         if path == "/api/auth/replace-password", body.contains("wrong") { return (401, Data(#"{"detail":"Incorrect password"}"#.utf8)) }
+        if path.hasPrefix("/api/auth/devices"), let r = DeviceFixtureStore.shared.respond(method: method, path: path) { return r }
+        if path == "/api/auth/logout" { return (200, Data(#"{"ok":true}"#.utf8)) }
         if path.hasPrefix("/api/property"), let r = PropertyFixtureStore.shared.respond(method: method, path: path, body: body) { return r }
         let name = fixtureName(method: method, path: path, query: query)
         if var data = fixtureData(name) {

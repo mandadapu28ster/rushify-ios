@@ -14,7 +14,7 @@ struct ComingSoonView: View {
 }
 
 enum MoreDest: String, CaseIterable, Hashable {
-    case holdings, sync, ai, performance, corporate, connections, addHolding, password, property
+    case holdings, sync, ai, performance, corporate, connections, addHolding, password, devices, property
     var title: String {
         switch self {
         case .holdings: return "Holdings"
@@ -26,6 +26,7 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .addHolding: return "Add holding"
         case .password: return "Change password"
         case .property: return "Property"
+        case .devices: return "Signed-in devices"
         }
     }
     var section: RSection {
@@ -39,6 +40,7 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .addHolding: return .addHolding
         case .password: return .password
         case .property: return .property
+        case .devices: return .password
         }
     }
     var subtitle: String {
@@ -52,6 +54,7 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .addHolding: return "Stock or ETF lot, property, cash savings, other asset"
         case .password: return "Sign in again with a new password"
         case .property: return "UK home equity, mortgage, LTV and overpayments"
+        case .devices: return "Phones signed in to your account; sign one out"
         }
     }
 }
@@ -194,6 +197,7 @@ struct MoreView: View {
             // The screen signs the user out itself once the password changed (the old token is revoked).
             ChangePasswordScreen(repo: repo, session: session, onChanged: {}).background(RColors.bg)
         case .property: PropertyScreen(repo: repo, session: session).background(RColors.bg)
+        case .devices: DevicesScreen(repo: repo, onSignedOut: onSignOut)
         }
     }
 }
