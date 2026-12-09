@@ -8,22 +8,49 @@ extension Health: Decodable {
     }
 }
 
-struct TokenResponse: Equatable { var accessToken = ""; var tokenType = "bearer" }
+/// Login / refresh response. `refreshToken` is nil for the old 7-day token (no rotation). The description never shows a token.
+struct TokenResponse: Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    var accessToken = ""; var tokenType = "bearer"
+    var expiresIn: TimeInterval?; var refreshToken: String?
+    var refreshExpiresAt: Date?; var sessionExpiresAt: Date?
+    var description: String { "TokenResponse(access: <redacted>, refresh: \(refreshToken == nil ? "none" : "<redacted>"))" }
+    var debugDescription: String { description }
+}
 extension TokenResponse: Decodable {
     init(from decoder: Decoder) throws {
         let f = try Fields(decoder)
         accessToken = f.str("access_token") ?? ""; tokenType = f.str("token_type") ?? "bearer"
+        expiresIn = f.int("expires_in").map(TimeInterval.init)
+        refreshToken = f.str("refresh_token").flatMap { $0.isEmpty ? nil : $0 }
+        refreshExpiresAt = f.str("refresh_expires_at").flatMap(AuthDates.parse)
+        sessionExpiresAt = f.str("session_expires_at").flatMap(AuthDates.parse)
+    }
+}
+
+enum AuthDates {
+    /// ISO-8601 with or without fractional seconds, with or without a zone (the server may send naive UTC).
+    static func parse(_ raw: String) -> Date? {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        let withFrac = ISO8601DateFormatter(); withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter(); plain.formatOptions = [.withInternetDateTime]
+        if let d = withFrac.date(from: s) ?? plain.date(from: s) { return d }
+        let naive = DateFormatter(); naive.locale = Locale(identifier: "en_US_POSIX"); naive.timeZone = TimeZone(identifier: "UTC")
+        for fmt in ["yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss"] { naive.dateFormat = fmt; if let d = naive.date(from: s) { return d } }
+        return nil
     }
 }
 
 struct Me: Equatable {
     var id = 0; var email = ""; var username = ""; var role = "user"; var baseCurrency = "GBP"; var snaptradeConfigured = false
+    /// Property (Beta) is on for this account (the server also reports true for admins). Missing means off.
+    var propertyBetaEnabled = false
 }
 extension Me: Decodable {
     init(from decoder: Decoder) throws {
         let f = try Fields(decoder)
         id = f.int("id") ?? 0; email = f.str("email") ?? ""; username = f.str("username") ?? ""; role = f.str("role") ?? "user"
         baseCurrency = f.str("base_currency") ?? "GBP"; snaptradeConfigured = f.bool("snaptrade_configured") ?? false
+        propertyBetaEnabled = f.bool("property_beta_enabled") ?? false
     }
 }
 

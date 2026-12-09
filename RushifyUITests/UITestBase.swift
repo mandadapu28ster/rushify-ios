@@ -42,3 +42,31 @@ class RushifyUITestCase: XCTestCase {
         while e.exists && e.frame.maxY > bottom && m < 3 { app.swipeUp(velocity: .slow); m += 1 }
     }
 }
+
+extension RushifyUITestCase {
+    /// Opens a More row by its identifier (`menu_<dest>`), scrolling it clear of the floating tab bar first.
+    func openMore(_ dest: String) {
+        tapTab("More")
+        let row = el("menu_\(dest)")
+        waitFor(row); scrollTo(row); row.tap()
+    }
+
+    /// Replaces whatever a text field holds with `text`.
+    func replaceText(_ field: XCUIElement, _ text: String) {
+        waitFor(field).tap()
+        if let current = field.value as? String, !current.isEmpty, current != (field.placeholderValue ?? "") {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        if !text.isEmpty { field.typeText(text) }
+    }
+
+    /// Scrolls whatever is in front (a sheet, a list) until the element can be tapped. Unlike `scrollTo` it does not care about the tab bar.
+    func scrollIntoView(_ e: XCUIElement, maxSwipes: Int = 8) {
+        var n = 0
+        while !(e.exists && e.isHittable) && n < maxSwipes { app.swipeUp(); n += 1 }
+    }
+
+    /// The accessibility value of an element as text ("1" for an on switch).
+    func value(_ id: String) -> String { (el(id).value as? String) ?? "" }
+    func label(_ id: String) -> String { el(id).label }
+}

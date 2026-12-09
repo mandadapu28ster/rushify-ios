@@ -2,7 +2,9 @@ import SwiftUI
 
 @main
 struct RushifyApp: App {
-    @StateObject private var container = AppContainer()
+    @StateObject private var container = AppContainer.shared
+
+    init() { BackgroundRefresh.register() }
 
     var body: some Scene {
         WindowGroup {

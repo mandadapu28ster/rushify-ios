@@ -14,7 +14,7 @@ struct ComingSoonView: View {
 }
 
 enum MoreDest: String, CaseIterable, Hashable {
-    case holdings, sync, ai, performance, corporate, connections, addHolding, password
+    case holdings, sync, ai, performance, corporate, connections, addHolding, password, devices, property
     var title: String {
         switch self {
         case .holdings: return "Holdings"
@@ -25,6 +25,8 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return "Connections & keys"
         case .addHolding: return "Add holding"
         case .password: return "Change password"
+        case .property: return "Property"
+        case .devices: return "Signed-in devices"
         }
     }
     var section: RSection {
@@ -37,6 +39,8 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return .connections
         case .addHolding: return .addHolding
         case .password: return .password
+        case .property: return .property
+        case .devices: return .password
         }
     }
     var subtitle: String {
@@ -49,7 +53,16 @@ enum MoreDest: String, CaseIterable, Hashable {
         case .connections: return "Trading 212, SnapTrade, Lightyear, Monzo and AI status"
         case .addHolding: return "Stock or ETF lot, property, cash savings, other asset"
         case .password: return "Sign in again with a new password"
+        case .property: return "UK home equity, mortgage, LTV and overpayments"
+        case .devices: return "Phones signed in to your account; sign one out"
         }
+    }
+}
+
+extension MoreDest {
+    /// The rows to show: Property (Beta) only for accounts the server enabled it for.
+    static func visible(propertyBeta: Bool) -> [MoreDest] {
+        allCases.filter { $0 != .property || PropertyAccess.isVisible(betaEnabled: propertyBeta) }
     }
 }
 
@@ -62,10 +75,10 @@ struct MoreView: View {
     var onSignOut: () -> Void
     @State private var lockMessage: String?
 
-    private var appVersion: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "\(v) (\(b))"
+    @State private var serverVersion: ServerVersion = .loading
+    private var appLine: String {
+        ServerVersion.appLine(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                              build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
     }
 
     var body: some View {
@@ -79,7 +92,7 @@ struct MoreView: View {
                         }
                     }
                     RCard {
-                        ForEach(MoreDest.allCases, id: \.self) { d in
+                        ForEach(MoreDest.visible(propertyBeta: session.state.propertyBetaEnabled), id: \.self) { d in
                             NavigationLink(value: d) {
                                 HStack(spacing: 12) {
                                     Image(systemName: d.section.symbol).font(.r(15, .semibold)).foregroundStyle(d.section.tint)
@@ -87,7 +100,10 @@ struct MoreView: View {
                                         .background(d.section.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 9))
                                         .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(d.title).font(.r(16)).foregroundStyle(RColors.text)
+                                        HStack(spacing: 6) {
+                                            Text(d.title).font(.r(16)).foregroundStyle(RColors.text)
+                                            if d == .property { BetaBadge() }
+                                        }
                                         Muted(d.subtitle)
                                     }
                                     Spacer()
@@ -136,13 +152,20 @@ struct MoreView: View {
                         Text("Sign out").font(.r(16, .semibold)).foregroundStyle(RColors.loss)
                             .frame(maxWidth: .infinity).padding(.vertical, 14).background(RColors.surface, in: RoundedRectangle(cornerRadius: 14))
                     }.accessibilityIdentifier("sign_out")
-                    Muted("Rushify for iOS \(appVersion)").frame(maxWidth: .infinity)
+                    VStack(spacing: 2) {
+                        Muted(appLine).accessibilityIdentifier("app_version_footer")
+                        Muted(serverVersion.line ?? " ").accessibilityIdentifier("server_version_footer")
+                    }.frame(maxWidth: .infinity)
                 }
                 .padding(16)
             }
             .scrollIndicators(.hidden)
             .background(RColors.bg)
             .navigationTitle("More").navigationBarTitleDisplayMode(.large)
+            .task {   // once per appearance of the tab; a failure only changes the footer text
+                guard let url = session.state.serverUrl else { return }
+                do { serverVersion = ServerVersion.from(.success(try await repo.health(baseURL: url))) } catch { serverVersion = .unavailable }
+            }
             .toolbar { ToolbarItem(placement: .topBarLeading) { if session.state.cleartext { HTTPPill().accessibilityIdentifier("http_chip") } } }
             .navigationDestination(for: MoreDest.self) { destination($0).toolbar(.hidden, for: .tabBar) }
         }
@@ -173,6 +196,8 @@ struct MoreView: View {
         case .password:
             // The screen signs the user out itself once the password changed (the old token is revoked).
             ChangePasswordScreen(repo: repo, session: session, onChanged: {}).background(RColors.bg)
+        case .property: PropertyScreen(repo: repo, session: session).background(RColors.bg)
+        case .devices: DevicesScreen(repo: repo, onSignedOut: onSignOut)
         }
     }
 }

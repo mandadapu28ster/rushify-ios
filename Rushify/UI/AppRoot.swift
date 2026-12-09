@@ -5,6 +5,7 @@ final class AppContainer: ObservableObject {
     let api: ApiClient
     let repo: Repository
     let lock: AppLock
+    let refresher: TokenRefresher
     /// nil in UI-test mode, so tests never touch the network for logos.
     let icons: IconLoader?
 
@@ -15,6 +16,8 @@ final class AppContainer: ObservableObject {
             icons = nil
             api = ApiClient(session: t.session, urlSession: t.urlSession)
             repo = Repository(api: api, session: t.session, cache: t.cache)
+            refresher = TokenRefresher(session: t.session, transport: api)
+            api.refresher = refresher
             return
         }
         HTTPConfig.purgeSharedCookies()
@@ -24,7 +27,12 @@ final class AppContainer: ObservableObject {
         icons = IconLoader(session: s)
         api = ApiClient(session: s)
         repo = Repository(api: api, session: s, cache: cache ?? FileCacheStore())
+        refresher = TokenRefresher(session: s, transport: api)
+        api.refresher = refresher
     }
+
+    /// One container for the whole process, so a background refresh and the UI share the same session and token state.
+    static let shared = AppContainer()
 }
 
 struct AppRoot: View {
@@ -63,11 +71,12 @@ struct AppRoot: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .id("\(typeSize)-\(paletteCB)")       // also rebuilds when the colour scheme changes; rebuild once when the user changes the text size, so scaled fonts update
         .onChange(of: hide) { _, v in session.hideBalances = v }
+        .task { await container.refresher.refreshIfNeeded() }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .inactive: lock.appBecameInactive()
-            case .background: lock.appEnteredBackground()
-            case .active: lock.appBecameActive()
+            case .background: lock.appEnteredBackground(); BackgroundRefresh.schedule(session: container.session)
+            case .active: lock.appBecameActive(); Task { await container.refresher.refreshIfNeeded() }
             @unknown default: break
             }
         }
@@ -122,9 +131,8 @@ struct MainTabs: View {
                 }
                 .tabItem { Label("Pulse", systemImage: "star.fill") }
                 MoreView(repo: container.repo, session: session, lock: lock, hideBalances: $hide, paletteCB: $paletteCB) {
-                    container.session.logout()
                     HTTPConfig.purgeSharedCookies()
-                    Task { await container.repo.wipeCache() }
+                    Task { await container.repo.signOut(); await container.repo.wipeCache() }
                 }
                 .tabItem { Label("More", systemImage: "line.3.horizontal") }
             }
@@ -132,5 +140,7 @@ struct MainTabs: View {
         }
         // Like the web: when the app opens, refresh Monzo if the server says its last sync is older than 6 hours.
         .task(id: session.state.cacheScope) { _ = await syncMonzoRefreshIfStale(repo: container.repo) }
+        // Feature flags (Property Beta) can change on the server: re-read the profile when the app opens.
+        .task(id: session.state.cacheScope) { await container.repo.refreshProfile() }
     }
 }

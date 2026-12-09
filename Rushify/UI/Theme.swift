@@ -58,7 +58,7 @@ enum RColors {
 
 /// Wayfinding colours for the areas of the app. Used only for small icons, never for backgrounds.
 enum RSection {
-    case holdings, sync, ai, performance, corporate, connections, addHolding, password
+    case holdings, sync, ai, performance, corporate, connections, addHolding, password, property
     var tint: Color {
         switch self {
         case .holdings: return Color(hex: 0x5AA9FF)
@@ -69,6 +69,7 @@ enum RSection {
         case .connections: return Color(hex: 0x94A3B8)
         case .addHolding: return Color(hex: 0xF472B6)
         case .password: return Color(hex: 0xFB923C)
+        case .property: return Color(hex: 0x2DD4BF)
         }
     }
     var symbol: String {
@@ -81,6 +82,7 @@ enum RSection {
         case .connections: return "link"
         case .addHolding: return "plus.circle"
         case .password: return "key"
+        case .property: return "house"
         }
     }
 }

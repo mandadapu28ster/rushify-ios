@@ -7,7 +7,7 @@ struct LoginView: View {
     @State private var password = ""
     @State private var error: String?
     @State private var busy = false
-    @State private var version: String?
+    @State private var version: ServerVersion = .loading
 
     private var canSubmit: Bool { !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !busy }
 
@@ -18,7 +18,7 @@ struct LoginView: View {
                 Spacer()
                 RushifyMark().frame(width: 64, height: 64).padding(.bottom, 2)
                 Text("Sign in").font(.r(32, .bold)).foregroundStyle(RColors.text)
-                Muted([session.state.serverUrl, version.map { "v\($0)" }].compactMap { $0 }.joined(separator: " · "))
+                Muted(version.loginLine(url: session.state.serverUrl)).accessibilityIdentifier("login_server_version")
                 if session.state.cleartext { Banner(text: "Not encrypted (http). Your password is sent in clear text.") }
                 if session.state.expired { Banner(text: "Your session expired. Please sign in again.", color: RColors.accent) }
                 RField(title: "Username or email", text: $username, id: "username", contentType: .username).padding(.top, 6)
@@ -32,7 +32,10 @@ struct LoginView: View {
             }
             .padding(24)
         }
-        .task { if let s = session.state.serverUrl { version = (try? await repo.health(baseURL: s))?.version } }
+        .task {
+            guard let s = session.state.serverUrl else { return }
+            do { version = ServerVersion.from(.success(try await repo.health(baseURL: s))) } catch { version = .unavailable }
+        }
     }
 
     private func submit() {
