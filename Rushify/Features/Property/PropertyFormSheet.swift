@@ -7,10 +7,12 @@ private struct PFField: View {
     var keyboard: UIKeyboardType = .default
     var hint = ""
     var error: String?
+    var trailing: AnyView? = nil
     @FocusState private var focused: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.r(12, .medium)).foregroundStyle(RColors.muted)
+            HStack(spacing: 8) {
             TextField("", text: $text, prompt: Text(hint).foregroundStyle(RColors.muted.opacity(0.6)))
                 .focused($focused).textFieldStyle(.plain).keyboardType(keyboard)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -19,6 +21,8 @@ private struct PFField: View {
                 .background(RColors.variant, in: RoundedRectangle(cornerRadius: RRadius.control))
                 .overlay(RoundedRectangle(cornerRadius: RRadius.control).strokeBorder(error != nil ? RColors.loss : (focused ? RColors.accent : Color.clear), lineWidth: 1.5))
                 .accessibilityLabel(label).accessibilityIdentifier(id)
+                if let trailing { trailing }   // same row as the input (button label is 48 pt tall like the input), so errors below never shift it
+            }
             if let error { Text(error).font(.r(12)).foregroundStyle(RColors.loss).accessibilityIdentifier("\(id)_error") }
         }
     }
@@ -32,6 +36,9 @@ struct PropertyFormSheet: View {
     @State private var saveError: String?
     @State private var confirmRemove = false
     @State private var saving = false
+    @State private var addressFilter = ""
+    @State private var changingAddress = false
+    @State private var pickTick = 0
     let onClose: () -> Void
 
     init(vm: PropertyViewModel, initial: PropertyForm, onClose: @escaping () -> Void) {
@@ -42,12 +49,16 @@ struct PropertyFormSheet: View {
     private var lookup: PropertyLookupUi { vm.lookup }
     private var addresses: [String] { lookup.result?.addresses ?? [] }
     private var uprns: [String] { lookup.result?.uprns ?? [] }
+    /// The chosen address came from the lookup list: show it as a compact card instead of the whole list.
+    private var pickedFromLookup: Bool { !form.addressLine.isEmpty && addresses.contains(form.addressLine) }
+    private var showPicker: Bool { !addresses.isEmpty && (!pickedFromLookup || changingAddress) }
     private var staged: PropertyLookupDetail? {
         guard let d = lookup.result?.details[form.addressLine], let p = d.lastSoldPrice, p > 0 else { return nil }
         return d
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -59,15 +70,15 @@ struct PropertyFormSheet: View {
                 if let e = saveError { Banner(text: e, color: RColors.loss).propId("pf_save_error") }
                 PFField(label: "Property name / nickname", text: $form.name, id: "pf_name", error: errors[.name])
                 postcodeBlock
-                if !addresses.isEmpty { addressList }
-                if !uprns.isEmpty { uprnList }
-                if let s = staged { autoFillBlock(s) }
-                PFField(label: "Address", text: $form.addressLine, id: "pf_address", hint: "Choose above or type it", error: nil)
+                if showPicker { addressPicker } else if pickedFromLookup { selectedCard }
+                if addresses.isEmpty && !uprns.isEmpty { uprnList }
+                if let s = staged, !showPicker { autoFillBlock(s) }
+                PFField(label: "Address", text: $form.addressLine, id: "pf_address", hint: addresses.isEmpty ? "Type it, or find it by postcode above" : "Choose above or type it", error: nil)
                 kindPicker
                 HStack(alignment: .top, spacing: 10) {
                     PFField(label: "Purchase price (£)", text: $form.price, id: "pf_price", keyboard: .decimalPad, error: errors[.price])
                     PFField(label: "Purchase date", text: $form.date, id: "pf_date", keyboard: .numbersAndPunctuation, hint: "YYYY-MM", error: errors[.date])
-                }
+                }.id("pf_price_row")
                 HStack(alignment: .top, spacing: 10) {
                     PFField(label: "Cash deposit (£)", text: $form.deposit, id: "pf_deposit", keyboard: .decimalPad, error: errors[.deposit])
                     PFField(label: "Interest rate (% p.a.)", text: $form.rate, id: "pf_rate", keyboard: .decimalPad, error: errors[.rate])
@@ -84,6 +95,14 @@ struct PropertyFormSheet: View {
             .padding(20)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: pickTick) { _, _ in
+            // After choosing an address, bring the next thing to fill in (purchase price) into view.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("pf_price_row", anchor: .center) }
+            }
+        }
+        }
         .background(RColors.bg.ignoresSafeArea())
         .presentationDetents([.large])
         .accessibilityElement(children: .contain).propId("property_form")
@@ -100,29 +119,53 @@ struct PropertyFormSheet: View {
 
     private var postcodeBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .bottom, spacing: 8) {
-                PFField(label: "UK postcode", text: Binding(get: { form.postcode }, set: { form.postcode = $0.uppercased() }), id: "pf_postcode", hint: "e.g. OX11 6GS", error: errors[.postcode])
-                Button { Task { await vm.findAddresses(form.postcode) } } label: { Text(lookup.loading ? "Searching…" : "Find addresses") }
-                    .buttonStyle(RSecondaryButtonStyle()).disabled(lookup.loading).propId("pf_find")
-            }
+            PFField(label: "UK postcode", text: Binding(get: { form.postcode }, set: { form.postcode = $0.uppercased() }), id: "pf_postcode", hint: "e.g. OX11 6GS", error: errors[.postcode],
+                    trailing: AnyView(
+                        Button { Task { await vm.findAddresses(form.postcode) } } label: { Text(lookup.loading ? "Searching…" : "Find addresses").lineLimit(1).fixedSize().frame(minHeight: 48) }
+                            .buttonStyle(RSecondaryButtonStyle()).disabled(lookup.loading).propId("pf_find")))
             if let m = lookup.message { Text(m).font(.r(12)).foregroundStyle(lookup.failed ? RColors.loss : RColors.muted).propId("pf_lookup_message") }
         }
     }
 
-    private var addressList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Muted("Select registered address (\(addresses.count) found)")
-            ForEach(Array(addresses.enumerated()), id: \.offset) { i, a in
-                Button { pick(a, index: i) } label: {
+    private var addressPicker: some View {
+        let result = PropertyAddressFilter.filter(addresses, query: addressFilter)
+        return VStack(alignment: .leading, spacing: 8) {
+            Muted("Select your address (\(addresses.count) found)")
+            PFField(label: "Filter", text: $addressFilter, id: "pf_filter", hint: "House number or street", error: nil)
+            if result.visible.isEmpty {
+                Muted("No address matches \u{201C}\(addressFilter.trimmingCharacters(in: .whitespaces))\u{201D}.").propId("pf_no_match")
+            }
+            ForEach(result.visible, id: \.index) { m in
+                Button { pick(m.text, index: m.index) } label: {
                     HStack {
-                        Text(a).font(.r(14)).foregroundStyle(RColors.text).multilineTextAlignment(.leading)
+                        Text(m.text).font(.r(14)).foregroundStyle(RColors.text).multilineTextAlignment(.leading)
                         Spacer()
-                        if form.addressLine == a { Image(systemName: "checkmark").foregroundStyle(RColors.accent) }
+                        if form.addressLine == m.text { Image(systemName: "checkmark").foregroundStyle(RColors.accent) }
                     }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(form.addressLine == a ? RColors.accent.opacity(0.14) : RColors.variant, in: RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).accessibilityAddTraits(form.addressLine == a ? .isSelected : []).propId("pf_addr_\(i)")
+                        .background(form.addressLine == m.text ? RColors.accent.opacity(0.14) : RColors.variant, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain).accessibilityAddTraits(form.addressLine == m.text ? .isSelected : []).propId("pf_addr_\(m.index)")
+            }
+            if result.hiddenCount > 0 {
+                Muted("Showing \(result.visible.count) of \(result.total). Type a house number or street to narrow it down.").propId("pf_more_hint")
             }
         }.accessibilityElement(children: .contain).propId("pf_addresses")
+    }
+
+    private var selectedCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(RColors.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(form.addressLine).font(.r(15, .semibold)).foregroundStyle(RColors.text).propId("pf_selected_address")
+                    if !form.uprn.isEmpty { Text("UPRN: \(form.uprn)").font(.r(12)).foregroundStyle(RColors.muted).propId("pf_selected_uprn") }
+                }
+                Spacer()
+            }
+            Button { changingAddress = true; addressFilter = "" } label: { Text("Change address") }
+                .buttonStyle(RSecondaryButtonStyle()).propId("pf_change_address")
+        }
+        .padding(12).background(RColors.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain).propId("pf_selected")
     }
 
     private var uprnList: some View {
@@ -178,7 +221,9 @@ struct PropertyFormSheet: View {
 
     private func pick(_ a: String, index: Int) {
         form.addressLine = a
-        if uprns.indices.contains(index) { form.uprn = uprns[index] }       // the web matches the UPRN by position
+        form.uprn = uprns.indices.contains(index) ? uprns[index] : ""       // the web matches the UPRN by position
+        changingAddress = false; addressFilter = ""
+        pickTick += 1
     }
 
     private func save() {

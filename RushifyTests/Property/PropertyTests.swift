@@ -456,3 +456,42 @@ final class PropertyViewModelTests: XCTestCase {
         await vm.findAddresses("AA1 1AA"); XCTAssertEqual(vm.lookup.message, "Invalid UK postcode"); XCTAssertTrue(vm.lookup.failed)
     }
 }
+
+
+final class PropertyAddressFilterTests: XCTestCase {
+    private let streets = (1...9).map { "\($0) High Street Manchester" }
+
+    func testEmptyQueryShowsTheFirstSixAndCountsAllNine() {
+        let r = PropertyAddressFilter.filter(streets, query: "")
+        XCTAssertEqual(r.visible.map(\.index), [0, 1, 2, 3, 4, 5]); XCTAssertEqual(r.total, 9); XCTAssertEqual(r.hiddenCount, 3)
+    }
+    func testWhitespaceOnlyQueryIsTheSameAsEmpty() {
+        XCTAssertEqual(PropertyAddressFilter.filter(streets, query: "   "), PropertyAddressFilter.filter(streets, query: ""))
+    }
+    func testMatchingIsCaseInsensitiveAndKeepsTheOriginalIndex() {
+        let r = PropertyAddressFilter.filter(streets, query: "7 HIGH")
+        XCTAssertEqual(r.visible, [PropertyAddressFilter.Match(index: 6, text: "7 High Street Manchester")]); XCTAssertEqual(r.hiddenCount, 0)
+    }
+    func testEveryTokenMustMatchInAnyOrder() {
+        let a = ["Flat 2, 10 Downing Street London", "Flat 3, 10 Downing Street London", "10 Downing Street London"]
+        XCTAssertEqual(PropertyAddressFilter.filter(a, query: "downing flat 3").visible.map(\.index), [1])
+        XCTAssertEqual(PropertyAddressFilter.filter(a, query: "flat,10").visible.map(\.index), [0, 1])
+    }
+    func testNoMatchGivesAnEmptyList() {
+        let r = PropertyAddressFilter.filter(streets, query: "zzz")
+        XCTAssertTrue(r.visible.isEmpty); XCTAssertEqual(r.total, 0)
+    }
+    func testNumberTokenDoesNotMatchInsideAnotherNumberOnlyBySubstring() {
+        // "1" is a substring of "10", so a short query can match more than expected; the list is capped and the hint says so.
+        let many = (1...20).map { "\($0) Elm Road" }
+        let r = PropertyAddressFilter.filter(many, query: "1")
+        XCTAssertEqual(r.visible.count, PropertyAddressFilter.pageSize); XCTAssertGreaterThan(r.total, PropertyAddressFilter.pageSize)
+    }
+    func testLimitIsRespected() {
+        XCTAssertEqual(PropertyAddressFilter.filter(streets, query: "", limit: 2).visible.count, 2)
+        XCTAssertTrue(PropertyAddressFilter.filter(streets, query: "", limit: 0).visible.isEmpty)
+    }
+    func testEmptyAddressListIsEmpty() {
+        let r = PropertyAddressFilter.filter([], query: "x"); XCTAssertTrue(r.visible.isEmpty); XCTAssertEqual(r.total, 0)
+    }
+}

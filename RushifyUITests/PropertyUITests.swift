@@ -352,24 +352,65 @@ final class PropertyFormUITests: PropertyUITestCase {
         XCTAssertTrue(el("property_add_first").exists)
     }
 
-    func testPostcodeLookupListsAddressesAndUprnsAndAutoFillsFromTheSoldRecord() {
+    func testPostcodeLookupListsAddressesPickCollapsesToACardAndAutoFillsFromTheSoldRecord() {
         openAddForm()
         replaceText(el("pf_postcode"), "SW1A 2AA")
         el("pf_find").tap()
         waitFor(el("pf_addresses")); assertText("2 addresses found.")
         XCTAssertEqual(label("pf_addr_0"), "10 Downing Street London"); XCTAssertEqual(label("pf_addr_1"), "11 Downing Street London")
-        XCTAssertEqual(label("pf_uprn_0"), "UPRN: 10033555914")
+        XCTAssertFalse(el("pf_uprn_0").exists, "the UPRN comes from the chosen address, so there is no second list to scroll")
+        XCTAssertFalse(el("pf_more_hint").exists, "two addresses fit: no 'showing N of M' hint")
         scrollIntoView(el("pf_addr_0")); el("pf_addr_0").tap()
-        XCTAssertTrue(el("pf_addr_0").isSelected); XCTAssertEqual(value("pf_address"), "10 Downing Street London")
-        XCTAssertTrue(el("pf_uprn_0").isSelected, "the first UPRN is matched by position")
+        // The list collapses into a card with the address and its UPRN.
+        waitFor(el("pf_selected")); assertGone(el("pf_addresses"), 5)
+        XCTAssertEqual(label("pf_selected_address"), "10 Downing Street London"); XCTAssertEqual(label("pf_selected_uprn"), "UPRN: 10033555914")
+        XCTAssertEqual(value("pf_address"), "10 Downing Street London")
         waitFor(el("pf_staged")); assertText("Official completion record: £330,000 on 15 Dec 2021 (Freehold semi-detached)")
         scrollIntoView(el("pf_autofill")); el("pf_autofill").tap()
         XCTAssertEqual(value("pf_price"), "330000"); XCTAssertEqual(value("pf_deposit"), "66000"); XCTAssertEqual(value("pf_date"), "2021-12")
+        // Change address reopens the list; choosing number 11 swaps the card and drops the sold-record block.
+        scrollIntoView(el("pf_change_address")); el("pf_change_address").tap()
+        waitFor(el("pf_addresses")); assertGone(el("pf_selected"), 5)
         scrollIntoView(el("pf_addr_1")); el("pf_addr_1").tap()
-        XCTAssertFalse(el("pf_addr_0").isSelected); XCTAssertTrue(el("pf_addr_1").isSelected); XCTAssertTrue(el("pf_uprn_1").isSelected)
+        waitFor(el("pf_selected")); XCTAssertEqual(label("pf_selected_address"), "11 Downing Street London")
+        XCTAssertEqual(label("pf_selected_uprn"), "UPRN: 100023336956")
         assertGone(el("pf_staged"), 5)                                            // no sold record for number 11
-        scrollIntoView(el("pf_uprn_1")); el("pf_uprn_1").tap(); XCTAssertFalse(el("pf_uprn_1").isSelected, "tapping the chosen UPRN clears it")
-        el("pf_uprn_0").tap(); XCTAssertTrue(el("pf_uprn_0").isSelected); XCTAssertFalse(el("pf_uprn_1").isSelected)
+    }
+
+    func testManyAddressesShowASixItemShortListThatTheFilterNarrowsAndPickingCollapsesIt() {
+        openAddForm()
+        replaceText(el("pf_postcode"), "M1 1AE"); el("pf_find").tap()
+        waitFor(el("pf_addresses")); assertText("9 addresses found.")
+        for i in 0...5 { XCTAssertTrue(el("pf_addr_\(i)").exists, "address \(i) is in the first page") }
+        XCTAssertFalse(el("pf_addr_6").exists, "only six are listed at once")
+        XCTAssertEqual(label("pf_more_hint"), "Showing 6 of 9. Type a house number or street to narrow it down.")
+        replaceText(el("pf_filter"), "7 high")
+        waitFor(el("pf_addr_6")); XCTAssertEqual(label("pf_addr_6"), "7 High Street Manchester")
+        XCTAssertFalse(el("pf_addr_0").exists); assertGone(el("pf_more_hint"), 5)
+        replaceText(el("pf_filter"), "zzz")
+        waitFor(el("pf_no_match")); XCTAssertFalse(el("pf_addr_6").exists)
+        replaceText(el("pf_filter"), "9 high"); waitFor(el("pf_addr_8"))
+        el("pf_addr_8").tap()
+        waitFor(el("pf_selected")); assertGone(el("pf_addresses"), 5)
+        XCTAssertEqual(label("pf_selected_address"), "9 High Street Manchester"); XCTAssertEqual(label("pf_selected_uprn"), "UPRN: 200000000009")
+        XCTAssertTrue(el("pf_price").waitForExistence(timeout: 5), "the form is ready for the purchase details")
+    }
+
+    func testFindAddressesButtonStaysAlignedWithThePostcodeFieldEvenWithAnError() {
+        openAddForm()
+        let field = el("pf_postcode"), button = el("pf_find")
+        waitFor(button)
+        func assertAligned(_ when: String) {
+            XCTAssertEqual(field.frame.midY, button.frame.midY, accuracy: 2, "button is vertically centred on the input \(when)")
+            XCTAssertGreaterThanOrEqual(button.frame.minX, field.frame.maxX, "button sits to the right of the input \(when)")
+            XCTAssertEqual(field.frame.height, button.frame.height, accuracy: 2, "same height as the input \(when)")
+        }
+        assertAligned("when empty")
+        replaceText(field, "ABC"); button.tap(); waitFor(el("pf_lookup_message"))
+        assertAligned("after an invalid postcode")
+        scrollIntoView(el("pf_save")); el("pf_save").tap()
+        waitFor(el("pf_postcode_error")); scrollIntoView(button)
+        assertAligned("with the field error showing")
     }
 
     func testLookupProblemsAreExplained() {

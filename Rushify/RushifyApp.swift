@@ -4,7 +4,13 @@ import SwiftUI
 struct RushifyApp: App {
     @StateObject private var container = AppContainer.shared
 
-    init() { BackgroundRefresh.register() }
+    init() {
+        BackgroundRefresh.register()
+        #if DEBUG
+        // UI tests wait for the app to go idle after every tap; running animations make each of those waits much longer.
+        if UITestMode.isActive { UIView.setAnimationsEnabled(false) }
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {

@@ -121,10 +121,14 @@ final class PropertyFixtureStore {
         return Self.json(200, calc)
     }
 
-    /// SW1A 2AA has addresses and sales; RL1 1RL is rate limited; NF1 1NF has nothing; anything else is a lookup that failed upstream.
+    /// SW1A 2AA has 2 addresses and sales; M1 1AE has 9 addresses (to exercise the short list and filter); RL1 1RL is rate limited; NF1 1NF has nothing; anything else is a lookup that failed upstream.
     private func lookup(_ postcode: String) -> (status: Int, data: Data) {
         switch postcode.uppercased() {
         case "SW1A2AA": return FixtureURLProtocol.fixtureData("GET_api_property_lookup_SW1A2AA").map { (200, $0) } ?? Self.detail(500, "No lookup fixture")
+        case "M11AE":
+            let streets = (1...9).map { "\($0) High Street Manchester" }
+            return Self.json(200, ["success": true, "postcode": "M1 1AE", "addresses": streets, "property_details": [String: Any](),
+                                   "uprns": (1...9).map { "20000000000\($0)" }, "district_info": NSNull()])
         case "RL11RL": return Self.detail(429, PropertyMessages.tooManyLookups)
         case "NF11NF": return Self.json(200, ["success": true, "postcode": "NF1 1NF", "addresses": [], "property_details": [String: Any](), "uprns": [], "district_info": NSNull()])
         default: return Self.json(200, ["success": false, "error": "Postcode '\(postcode)' not found in UK database"])

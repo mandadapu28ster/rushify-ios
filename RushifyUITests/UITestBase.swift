@@ -8,7 +8,7 @@ class RushifyUITestCase: XCTestCase {
     func launch(_ scenario: String = "1") {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchEnvironment["RUSHIFY_UITEST"] = scenario
+        app.launchEnvironment["RUSHIFY_UITEST"] = scenario     // UI-test mode also turns UIKit/SwiftUI animations off (RushifyApp)
         app.launch()
     }
 
@@ -18,12 +18,16 @@ class RushifyUITestCase: XCTestCase {
         return app.staticTexts.matching(p).firstMatch
     }
     @discardableResult func waitFor(_ e: XCUIElement, _ seconds: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        // waitForExistence polls on a ~1 s tick even when the element is already there, so check first.
+        if e.exists { return e }
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "Not found: \(e)", file: file, line: line); return e
     }
     func assertText(_ s: String, contains: Bool = false, file: StaticString = #filePath, line: UInt = #line) { waitFor(text(s, contains: contains), file: file, line: line) }
     func assertGone(_ e: XCUIElement, _ seconds: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: e)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: seconds), .completed, "Still visible: \(e)", file: file, line: line)
+        // Poll quickly instead of an XCTNSPredicateExpectation (1 s tick); returns as soon as the element is gone.
+        let deadline = Date().addingTimeInterval(seconds)
+        while e.exists && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertFalse(e.exists, "Still visible: \(e)", file: file, line: line)
     }
     func tapTab(_ name: String) { waitFor(app.tabBars.buttons[name]).tap() }
     /// Opens a row in the More tab list.

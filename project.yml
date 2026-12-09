@@ -76,4 +76,8 @@ schemes:
         RushifyTests: [test]
         RushifyUITests: [test]
     test:
-      targets: [RushifyTests, RushifyUITests]
+      targets:
+        - name: RushifyTests
+        - name: RushifyUITests
+          # Every UI test launches the app in fixture mode with in-memory session/cache (no shared state), so clones can run side by side.
+          parallelizable: true

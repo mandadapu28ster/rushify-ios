@@ -4,6 +4,17 @@ Generated from the accessibility identifiers in `Rushify/` and the identifiers r
 
 Last full run (after the refresh-token and Signed-in devices work): 112 UI tests executed, 1 skipped (the tour), 0 failures; full unit suite 581 tests, 0 failures.
 
+## How to run
+
+| Tier | Command | What it runs |
+|---|---|---|
+| Full (fast path) | `scripts/test-ios-fast.sh` | all unit tests + all UI tests on 4 cloned simulators (`WORKERS=3` to be lighter) |
+| Smoke (a few minutes) | `scripts/test-ios-fast.sh smoke` | AppFlow, Home, Property gate, Devices, Security, Version labels |
+| Unit only | `scripts/test-ios-fast.sh unit` | RushifyTests |
+| Plain | `xcodebuild test -scheme Rushify -destination ...` | same tests; the UI target is `parallelizable` in the scheme, so Xcode picks the clone count |
+
+Speed notes: UI-test mode turns animations off (`RushifyApp`), `waitFor` checks `exists` before polling (XCUITest's wait ticks once a second), and `assertGone` polls every 0.1 s. Every UI test launches the app with in-memory session and cache, so clones share no state.
+
 ## Screens covered (by test class)
 
 | Screen | Test class |
