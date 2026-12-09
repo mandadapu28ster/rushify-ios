@@ -17,6 +17,29 @@ enum PropertyLimits {
 }
 
 /// The HPI sub-index a home is tracked against (the server stores the raw string).
+/// Filters the registered-address list from a postcode lookup so the form can show a short, narrowable list instead
+/// of every address. The original index is kept because the UPRN is matched to an address by position.
+enum PropertyAddressFilter {
+    static let pageSize = 6
+
+    struct Match: Equatable { let index: Int; let text: String }
+    struct Result: Equatable {
+        var visible: [Match]
+        var total: Int
+        var hiddenCount: Int { max(0, total - visible.count) }
+    }
+
+    /// Case-insensitive; every whitespace-separated token of `query` must appear in the address (any order).
+    static func filter(_ addresses: [String], query: String, limit: Int = pageSize) -> Result {
+        let tokens = query.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(String.init)
+        let all = addresses.enumerated().compactMap { i, a -> Match? in
+            let hay = a.lowercased()
+            return tokens.allSatisfy { hay.contains($0) } ? Match(index: i, text: a) : nil
+        }
+        return Result(visible: Array(all.prefix(max(0, limit))), total: all.count)
+    }
+}
+
 enum PropertyKind: String, CaseIterable, Identifiable {
     case detached, semiDetached = "semi-detached", terraced, flat, all
     var id: String { rawValue }
