@@ -348,7 +348,6 @@ private struct PropertyChartSection: View {
             } else {
                 Muted("Not enough data to draw this chart yet.").propId("property_chart_empty")
             }
-            legend(sim)
         }
         .accessibilityElement(children: .contain).propId("property_chart_section")
         .onAppear { overText = String(vm.overpayment) }
@@ -411,20 +410,6 @@ private struct PropertyChartSection: View {
         VStack(alignment: .leading, spacing: 2) { Muted(title); Num(value, color: color, size: 15, bold: true); Muted(foot) }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .combine).propId("property_impact_\(id)")
-    }
-
-    private func legend(_ sim: OverpaymentSim?) -> some View {
-        let s = results.summary
-        let over = vm.mode == .overpayment
-        return VStack(alignment: .leading, spacing: 4) {
-            Divider().overlay(Color.rHairline)
-            legendRow(RColors.gain, over ? "Accelerated Equity" : "Net Equity", over ? "Debt-Free: \(PropertyFmt.yearMonth(sim?.overpaidPayoffDate))" : PropertyFmt.gbp(s.currentEquity))
-            legendRow(RColors.accent, over ? "Total Interest Saved" : "Property Valuation", over ? "\(PropertyFmt.gbp(Decimal((sim?.interestSaved ?? 0).rounded()))) Saved" : PropertyFmt.gbp(s.currentValuation))
-            legendRow(Color(hex: 0xA78BFA), over ? "Time Saved" : "Mortgage Balance", over ? "\(sim?.timeShaved ?? "") earlier" : PropertyFmt.gbp(s.currentMortgageBalance))
-        }.propId("property_legend")
-    }
-    private func legendRow(_ c: Color, _ t: String, _ v: String) -> some View {
-        HStack(spacing: 8) { Circle().fill(c).frame(width: 9, height: 9); Text(t).font(.r(13, .semibold)).foregroundStyle(RColors.text); Spacer(); Muted(v) }
     }
 }
 
