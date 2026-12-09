@@ -87,6 +87,7 @@ struct PropertyFormSheet: View {
                     PFField(label: "Mortgage term (years)", text: $form.term, id: "pf_term", keyboard: .numberPad, error: errors[.term])
                     PFField(label: "Overpayment (£/mo)", text: $form.overpayment, id: "pf_overpay", keyboard: .decimalPad, error: errors[.overpayment])
                 }
+                valuationBlock
                 Toggle(isOn: $form.interestOnly) { Text("Interest-only mortgage (capital paid via balloon)").font(.r(13)).foregroundStyle(RColors.text) }
                     .tint(RColors.accent).propId("pf_interest_only")
                 Divider().overlay(Color.rHairline)
@@ -190,6 +191,19 @@ struct PropertyFormSheet: View {
             Button { form.autoFill(from: d) } label: { Text("Auto-fill purchase details") }.buttonStyle(RSecondaryButtonStyle()).propId("pf_autofill")
         }
         .padding(12).background(RColors.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12)).accessibilityElement(children: .contain).propId("pf_staged")
+    }
+
+    /// Own valuation: empty = the area estimate (UK HPI) is used. The note says which, and what the figure also changes.
+    private var valuationBlock: some View {
+        let summary: PropertySummary? = vm.calc?.property?.id == form.id ? vm.calc?.results?.summary : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            PFField(label: "Current valuation (£)", text: $form.valuation, id: "pf_valuation", keyboard: .decimalPad, hint: "Automatic area estimate", error: errors[.valuation],
+                    trailing: form.valuation.isEmpty ? nil : AnyView(
+                        Button { form.valuation = "" } label: { Text("Use automatic estimate").lineLimit(2).multilineTextAlignment(.center).frame(minHeight: 48) }
+                            .buttonStyle(RSecondaryButtonStyle()).propId("pf_use_estimate")))
+            Text(PropertyValuation.note(typed: form.valuation, isEditing: !form.isNew, summary: summary))
+                .font(.r(12)).foregroundStyle(RColors.muted).fixedSize(horizontal: false, vertical: true).propId("pf_valuation_note")
+        }
     }
 
     private var kindPicker: some View {

@@ -207,7 +207,15 @@ enum ManualRules {
         var openingValue = ""
         var exitDate = ""
         var exitValue = ""
+        /// The server's symbol for the line ("PROP_<id>" for a home synced from the Property page).
+        var symbol = ""
+        /// The opened date and opening amount were blank on the server and were filled in by `formFrom` (shown with a note).
+        var basisFilledIn = false
+        var linkedToProperty: Bool { kind == .property && PropertyValuation.isLinkedHolding(symbol: symbol) }
     }
+
+    static let linkedHomeValueError = "Enter a home value above zero: it also sets the home's valuation on your Property page."
+    static let linkedBasisNote = "This line came from your Property page and has no opened date or opening amount yet, so today's date and the current value are filled in. Change them if you like."
 
     private static func cashLabel(_ f: NonListed) -> String { f.cashType == cashOther ? trim(f.cashTypeOther) : f.cashType }
 
@@ -271,6 +279,7 @@ enum ManualRules {
             if parseDec(f.cashBalance) == nil { return .err(msgRequired) }
         case .property:
             if nonNegative(f.homeValue) == nil || (!trim(f.mortgage).isEmpty && nonNegative(f.mortgage) == nil) { return .err("Enter valid non-negative home and mortgage values.") }
+            if f.linkedToProperty, (parseDec(f.homeValue) ?? 0) <= 0 { return .err(linkedHomeValueError) }     // the server ignores 0 here, so the two pages would disagree
         default:
             if parseDec(f.otherValue) == nil { return .err(msgRequired) }
         }
@@ -308,7 +317,9 @@ enum ManualRules {
     }
 
     /// Pre-fills the edit form from what the server stored.
-    static func formFrom(_ m: ManualHoldingOut) -> NonListed {
+    /// A line synced from the Property page ("PROP_<id>") has no opened date or opening amount, which the server requires on every edit
+    /// (400 otherwise) and the web form asks for: they are filled in (today, current home value) so the edit can go through.
+    static func formFrom(_ m: ManualHoldingOut, today: ManualDay = ManualDay.today()) -> NonListed {
         let kind = ManualKind.of(m.assetKind) ?? .other
         let type = m.label ?? ""
         let known = cashTypes.first { $0.caseInsensitiveCompare(type) == .orderedSame }
@@ -319,6 +330,11 @@ enum ManualRules {
         f.cashTypeOther = (kind == .cash && known == nil && !typeBlank) ? type : ""
         f.homeValue = plain(m.homeValue); f.mortgage = plain(m.mortgageBalance); f.cashBalance = plain(m.cashBalance); f.otherValue = plain(m.otherValue)
         f.openedDate = m.openedDate ?? ""; f.openingValue = plain(m.openingValueGbp); f.exitDate = m.exitDate ?? ""; f.exitValue = plain(m.exitValueGbp)
+        f.symbol = m.symbol ?? ""
+        if f.linkedToProperty && m.exitDate == nil {
+            if trim(f.openedDate).isEmpty { f.openedDate = today.iso; f.basisFilledIn = true }
+            if trim(f.openingValue).isEmpty { f.openingValue = f.homeValue; f.basisFilledIn = true }
+        }
         return f
     }
 

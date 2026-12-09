@@ -38,6 +38,8 @@ final class Repository {
     func remember(_ name: String, data: Data) async { await cache.put(CacheEntry(key: key(name), body: data, fetchedAt: clock())) }
 
     func wipeCache() async { await cache.clear() }
+    /// Forgets one saved response (a value that was just changed elsewhere must not come back from the cache).
+    func forget(_ name: String) async { await cache.remove(key(name)) }
 
     // MARK: Auth
 

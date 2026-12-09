@@ -495,3 +495,144 @@ final class PropertyAddressFilterTests: XCTestCase {
         let r = PropertyAddressFilter.filter([], query: "x"); XCTAssertTrue(r.visible.isEmpty); XCTAssertEqual(r.total, 0)
     }
 }
+
+// MARK: Your own valuation (valuation_override)
+
+private func jsonObject(_ name: String) -> [String: Any] { (try! JSONSerialization.jsonObject(with: fixture(name))) as! [String: Any] }
+
+final class PropertyValuationModelTests: XCTestCase {
+    func testServerKeysTheAppDoesNotModelStayEmpty() {
+        let listed = (jsonObject("property_list")["properties"] as! [[String: Any]])[0]
+        let listedOwn = (jsonObject("property_list_own_valuation")["properties"] as! [[String: Any]])[0]
+        let calcHome = jsonObject("property_calculate")["property"] as! [String: Any]
+        let calcOwnHome = jsonObject("property_calculate_own_valuation")["property"] as! [String: Any]
+        for (name, home) in [("list", listed), ("list own", listedOwn), ("calculate", calcHome), ("calculate own", calcOwnHome)] {
+            XCTAssertEqual(Set(home.keys).subtracting(PropertyItem.modelledKeys), [], "\(name): keys the server sends that the app does not model")
+            XCTAssertTrue(home.keys.contains("valuation_override") && home.keys.contains("valuation_override_at"), "\(name): the fixture carries the new keys")
+        }
+    }
+    func testListDecodesNullAndSetValuation() {
+        let none: PropertyList = decodeFixture("property_list")
+        XCTAssertNil(none.properties[0].valuationOverride); XCTAssertNil(none.properties[0].valuationOverrideAt)
+        let own: PropertyList = decodeFixture("property_list_own_valuation")
+        XCTAssertEqual(own.properties[0].valuationOverride, 475000); XCTAssertEqual(own.properties[0].valuationOverrideAt, "2026-12-09T18:30:00+00:00")
+    }
+    func testCalculateDecodesTheSourceAndTheHomesOwnFigure() {
+        let hpi: PropertyCalculation = decodeFixture("property_calculate")
+        XCTAssertNil(hpi.property?.valuationOverride); XCTAssertEqual(hpi.results?.summary.valuationSource, PropertyValuation.hpiSource)
+        XCTAssertFalse(PropertyValuation.isUserSource(hpi.results?.summary.valuationSource))
+        let own: PropertyCalculation = decodeFixture("property_calculate_own_valuation")
+        XCTAssertEqual(own.property?.valuationOverride, 475000); XCTAssertEqual(own.results?.summary.valuationSource, "Your valuation")
+        XCTAssertTrue(PropertyValuation.isUserSource(own.results?.summary.valuationSource))
+        XCTAssertEqual(own.results?.summary.currentValuation, 475000); XCTAssertEqual(own.results?.summary.currentEquity, d("207858.93")); XCTAssertEqual(own.results?.summary.currentLtv, d("56.24"))
+    }
+    func testTolerantAboutTheNewKeys() {
+        let missing: PropertyItem = dec(#"{"id":"x"}"#); XCTAssertNil(missing.valuationOverride)                       // an older server
+        let text: PropertyItem = dec(#"{"id":"x","valuation_override":"500000.50","valuation_override_at":"2026-12-09T10:00:00"}"#); XCTAssertEqual(text.valuationOverride, d("500000.50"))
+        let junk: PropertyItem = dec(#"{"id":"x","valuation_override":"abc","valuation_override_at":5}"#); XCTAssertNil(junk.valuationOverride); XCTAssertNil(junk.valuationOverrideAt)
+        let null: PropertyItem = dec(#"{"id":"x","valuation_override":null,"valuation_override_at":null}"#); XCTAssertNil(null.valuationOverride)
+    }
+}
+
+final class PropertyValuationFormTests: XCTestCase {
+    private func valid() -> PropertyForm { var f = PropertyForm.blank(count: 0); f.postcode = "SW1A 2AA"; return f }
+
+    func testEmptyByDefaultAndForAHomeWithoutOwnFigure() {
+        XCTAssertEqual(PropertyForm.blank(count: 0).valuation, "")
+        let none: PropertyList = decodeFixture("property_list"); XCTAssertEqual(PropertyForm.editing(none.properties[0]).valuation, "")
+        let own: PropertyList = decodeFixture("property_list_own_valuation"); XCTAssertEqual(PropertyForm.editing(own.properties[0]).valuation, "475000", "reopening shows the saved figure")
+        var p = none.properties[0]; p.valuationOverride = 0; XCTAssertEqual(PropertyForm.editing(p).valuation, "", "a zero is never shown as a figure")
+    }
+    func testValidation() {
+        var f = valid()
+        for ok in ["", "  ", "475000", "£475,000", "1", "0.01", "1000000000", " 475000.50 "] { f.valuation = ok; XCTAssertNil(f.validate(now: now)[.valuation], "'\(ok)'") }
+        for bad in ["0", "0.00", "-5", "abc", "12abc", "1.2.3", "--4", "£", "1e5"] { f.valuation = bad; XCTAssertEqual(f.validate(now: now)[.valuation], PropertyValuation.invalid, "'\(bad)'") }
+        f.valuation = "1000000001"; XCTAssertEqual(f.validate(now: now)[.valuation], PropertyValuation.tooLarge)
+        XCTAssertEqual(PropertyValuation.invalid, "Current valuation must be a positive amount, or leave it empty to use the area estimate.")
+    }
+    func testAnInvalidValuationBlocksThePayload() {
+        var f = valid(); f.valuation = "0"; XCTAssertNil(f.payload(now: now), "nothing is sent"); f.valuation = "abc"; XCTAssertNil(f.payload(now: now))
+        XCTAssertEqual(Set(f.validate(now: now).keys), [.valuation], "only the valuation is flagged")
+    }
+    func testPayloadAlwaysCarriesTheKeyANumberOrNull() {
+        var f = valid(); f.valuation = ""
+        var p = f.payload(now: now)!; XCTAssertTrue(p.keys.contains("valuation_override"), "never omitted"); XCTAssertTrue(p["valuation_override"] is NSNull, "empty clears it")
+        f.valuation = "   "; p = f.payload(now: now)!; XCTAssertTrue(p["valuation_override"] is NSNull)
+        f.valuation = "475000"; p = f.payload(now: now)!; XCTAssertEqual(p["valuation_override"] as? Double, 475000)
+        f.valuation = "£475,250.50"; p = f.payload(now: now)!; XCTAssertEqual(p["valuation_override"] as? Double, 475250.5)
+        let data = try! JSONSerialization.data(withJSONObject: valid().payload(now: now)!); XCTAssertTrue(String(decoding: data, as: UTF8.self).contains(#""valuation_override":null"#), "a real JSON null on the wire")
+        let edit = PropertyForm.editing((decodeFixture("property_list_own_valuation") as PropertyList).properties[0])
+        XCTAssertEqual(edit.payload(now: now)?["valuation_override"] as? Double, 475000, "an edit that does not touch it re-sends it")
+        var cleared = edit; cleared.valuation = ""; XCTAssertTrue(cleared.payload(now: now)?["valuation_override"] is NSNull, "clearing the field clears it on the server")
+    }
+    func testNoteSelection() {
+        let hpi: PropertyCalculation = decodeFixture("property_calculate"), own: PropertyCalculation = decodeFixture("property_calculate_own_valuation")
+        let est = "Area estimate (UK House Price Index): £402,535. Enter your own figure to replace it."
+        XCTAssertEqual(PropertyValuation.note(typed: "", isEditing: true, summary: hpi.results?.summary), est)
+        XCTAssertEqual(PropertyValuation.note(typed: "", isEditing: false, summary: hpi.results?.summary), PropertyValuation.emptyNote, "no estimate for a new home")
+        XCTAssertEqual(PropertyValuation.note(typed: "", isEditing: true, summary: own.results?.summary), PropertyValuation.emptyNote, "the summary shows your figure, not the estimate")
+        XCTAssertEqual(PropertyValuation.note(typed: "", isEditing: true, summary: nil), PropertyValuation.emptyNote)
+        var noValue = hpi.results!.summary; noValue.currentValuation = nil; XCTAssertEqual(PropertyValuation.note(typed: "", isEditing: true, summary: noValue), PropertyValuation.emptyNote)
+        XCTAssertEqual(PropertyValuation.note(typed: "1", isEditing: true, summary: hpi.results?.summary), "Your figure. It is also used for this home on your Holdings page.")
+        XCTAssertEqual(PropertyValuation.note(typed: "abc", isEditing: false, summary: nil), PropertyValuation.typedNote, "any typed text switches to the 'your figure' note")
+        XCTAssertEqual(PropertyValuation.emptyNote, "Leave empty to use the area estimate (UK House Price Index), or enter your own figure.")
+    }
+    func testLinkedHoldingSymbols() {
+        XCTAssertTrue(PropertyValuation.isLinkedHolding(symbol: "PROP_home-1")); XCTAssertFalse(PropertyValuation.isLinkedHolding(symbol: "MSFT")); XCTAssertFalse(PropertyValuation.isLinkedHolding(symbol: nil))
+        XCTAssertEqual(PropertyValuation.propertyId(fromHoldingSymbol: "PROP_home-1"), "home-1"); XCTAssertNil(PropertyValuation.propertyId(fromHoldingSymbol: "PROP_")); XCTAssertNil(PropertyValuation.propertyId(fromHoldingSymbol: "AAPL"))
+    }
+}
+
+@MainActor
+final class PropertyValuationViewModelTests: XCTestCase {
+    var env: TestEnv!; var stubs: SyncStubs!
+    override func setUp() async throws { env = TestEnv(); stubs = SyncStubs() }
+    private func text(_ n: String) -> String { String(decoding: fixture(n), as: UTF8.self) }
+    private func loaded(list: String = "property_list", calc: String = "property_calculate") async -> PropertyViewModel {
+        stubs.ok("GET", "/api/property", text(list)); stubs.ok("POST", "/api/property/calculate", text(calc))
+        let vm = PropertyViewModel(repo: env.repo); vm.load()
+        await syncWait("property phase") { vm.phase != .loading }
+        return vm
+    }
+
+    func testSavingAFigureSendsTheNumberThenShowsTheSourceFromTheReload() async {
+        let vm = await loaded()
+        stubs.ok("POST", "/api/property", text("property_list_own_valuation")); stubs.ok("GET", "/api/property", text("property_list_own_valuation"))
+        stubs.ok("POST", "/api/property/calculate", text("property_calculate_own_valuation"))
+        var f = PropertyForm.editing(vm.list.properties[0]); f.valuation = "475000"
+        let err = await vm.save(f); XCTAssertNil(err)
+        XCTAssertEqual(stubs.bodyJSON("POST", "/api/property")?["valuation_override"] as? Double, 475000)
+        XCTAssertEqual(vm.calc?.results?.summary.valuationSource, "Your valuation"); XCTAssertEqual(vm.calc?.results?.summary.currentValuation, 475000)
+        XCTAssertEqual(vm.list.properties[0].valuationOverride, 475000)
+    }
+    func testClearingTheFieldSendsAnExplicitNull() async {
+        let vm = await loaded(list: "property_list_own_valuation", calc: "property_calculate_own_valuation")
+        stubs.ok("POST", "/api/property", text("property_list")); stubs.ok("GET", "/api/property", text("property_list")); stubs.ok("POST", "/api/property/calculate", text("property_calculate"))
+        var f = PropertyForm.editing(vm.list.properties[0]); XCTAssertEqual(f.valuation, "475000"); f.valuation = ""
+        _ = await vm.save(f)
+        let raw = stubs.requests("POST", "/api/property").first.flatMap { syncBodyData($0) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        XCTAssertTrue(raw.contains(#""valuation_override":null"#), raw)
+        XCTAssertEqual(vm.calc?.results?.summary.valuationSource, PropertyValuation.hpiSource)
+    }
+    func testAnInvalidFigureIsNeverSent() async {
+        let vm = await loaded()
+        var f = PropertyForm.editing(vm.list.properties[0]); f.valuation = "0"
+        let err = await vm.save(f); XCTAssertEqual(err, "Fix the highlighted fields first."); XCTAssertEqual(stubs.count("POST", "/api/property"), 0)
+    }
+    func testASaveTellsOtherScreensToReloadBecauseTheHoldingsLineChanged() async {
+        let vm = await loaded(); stubs.ok("POST", "/api/property", text("property_list"))
+        let before = env.repo.events.version
+        _ = await vm.save(PropertyForm.editing(vm.list.properties[0]))
+        await syncWait("event") { self.env.repo.events.version > before }
+    }
+    func testAHoldingsEditReloadsThePropertyFiguresOnceAndOnlyWhenIdle() async {
+        let vm = await loaded()
+        XCTAssertEqual(stubs.count("POST", "/api/property/calculate"), 1)
+        stubs.ok("POST", "/api/property/calculate", text("property_calculate_own_valuation"))
+        await vm.dataChanged()
+        XCTAssertEqual(stubs.count("POST", "/api/property/calculate"), 2); XCTAssertEqual(vm.calc?.results?.summary.valuationSource, "Your valuation")
+        XCTAssertEqual(stubs.bodyJSON("POST", "/api/property/calculate")?["property_id"] as? String, "home-1")
+        let idle = PropertyViewModel(repo: env.repo); await idle.dataChanged()
+        XCTAssertEqual(stubs.count("POST", "/api/property/calculate"), 2, "a screen that never loaded does not fetch on someone else's change")
+    }
+}

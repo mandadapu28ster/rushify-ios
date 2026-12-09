@@ -31,11 +31,13 @@ struct PropertyScreen: View {
     let repo: Repository
     @ObservedObject var session: SessionManager
     @StateObject private var vm: PropertyViewModel
+    @ObservedObject private var events: DataEvents
     @State private var sheet: PropertySheet?
     @State private var confirmRemove: PropertyItem?
 
     init(repo: Repository, session: SessionManager) {
         self.repo = repo; self.session = session
+        _events = ObservedObject(wrappedValue: repo.events)
         _vm = StateObject(wrappedValue: PropertyViewModel(repo: repo))
     }
 
@@ -52,6 +54,7 @@ struct PropertyScreen: View {
         .background(RColors.bg)
         .navigationTitle("Property").navigationBarTitleDisplayMode(.inline)
         .task { vm.load() }
+        .onChange(of: events.version) { _, _ in Task { await vm.dataChanged() } }      // e.g. the home value was edited on the Holdings page
         .sheet(item: $sheet) { s in
             switch s {
             case .form(let f): PropertyFormSheet(vm: vm, initial: f, onClose: { sheet = nil })
@@ -296,7 +299,8 @@ private struct PropertyStatCards: View {
         VStack(spacing: 10) {
             card("valuation", "Property Valuation", PropertyFmt.gbp(s.currentValuation), RColors.text,
                  "\(PropertyFmt.signedGbp(s.valuationChangeGbp)) (\(PropertyFmt.signedPct(s.valuationChangePct)))",
-                 "Purchase: \(PropertyFmt.gbp(s.purchasePrice)) (\(s.purchaseDate ?? ""))")
+                 "Purchase: \(PropertyFmt.gbp(s.purchasePrice)) (\(s.purchaseDate ?? ""))",
+                 caption: PropertyValuation.isUserSource(s.valuationSource) ? PropertyValuation.userSource : nil)
             card("mortgage", "Mortgage Balance", PropertyFmt.gbp(s.currentMortgageBalance), RColors.text,
                  "\(PropertyFmt.gbp(s.principalPaidOff)) paid down", "Repayment: \(PropertyFmt.gbp(s.totalMonthlyPayment)) / mo")
             card("equity", "Net Home Equity", PropertyFmt.gbp(s.currentEquity), RColors.gain,
@@ -305,10 +309,13 @@ private struct PropertyStatCards: View {
                  PropertyFmt.ltvTier(s.currentLtv), "At Purchase: \(PropertyFmt.pct(s.initialLtv)) LTV")
         }
     }
-    private func card(_ id: String, _ title: String, _ value: String, _ color: Color, _ chip: String, _ foot: String) -> some View {
+    private func card(_ id: String, _ title: String, _ value: String, _ color: Color, _ chip: String, _ foot: String, caption: String? = nil) -> some View {
         RCard {
             HStack(alignment: .top) { Muted(title); Spacer(); Text(chip).font(.r(11, .semibold)).foregroundStyle(RColors.muted).multilineTextAlignment(.trailing) }
-            Num(value, color: color, size: 24, bold: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Num(value, color: color, size: 24, bold: true)
+                if let caption { Text(caption).font(.r(11, .semibold)).foregroundStyle(RColors.accent).accessibilityIdentifier("property_valuation_source") }
+            }
             Muted(foot)
         }
         .accessibilityElement(children: .combine).propId("property_card_\(id)")

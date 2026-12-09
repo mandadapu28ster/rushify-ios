@@ -89,7 +89,13 @@ final class ManualViewModel: ObservableObject {
         run(b, ok: "Lot updated.", onDone: onDone) { [repo] in try await repo.manualPatch(id, $0) }
     }
     @discardableResult func editValues(_ id: Int, _ b: ManualBuilt, onDone: @escaping () -> Void) -> Task<Void, Never>? {
-        run(b, ok: "Values saved.", onDone: { [weak self] in self?.loadDetails(); onDone() }) { [repo] in try await repo.manualPatch(id, $0) }
+        // A line linked to a home on the Property page also sets that home's valuation on the server: forget the saved Property figures
+        // so the Property screen never shows the old value from its cache.
+        let linkedHome = PropertyValuation.propertyId(fromHoldingSymbol: details[id]?.symbol)
+        return run(b, ok: "Values saved.", onDone: { [weak self] in self?.loadDetails(); onDone() }) { [repo] in
+            try await repo.manualPatch(id, $0)
+            if let home = linkedHome { await repo.forget("property_calc_\(home)") }
+        }
     }
     @discardableResult func sell(_ id: Int, _ b: ManualBuilt, onDone: @escaping () -> Void) -> Task<Void, Never>? {
         run(b, ok: "Sale recorded.", onDone: onDone) { [repo] in try await repo.manualSell(id, $0) }
@@ -208,6 +214,9 @@ private struct ManualKindFields: View {
         case .property:
             ManualField(label: "Name", text: $f.label, id: "\(p)label")
             ManualField(label: "Home value", text: $f.homeValue, id: "\(p)home", number: true)
+            if f.linkedToProperty {
+                Text(PropertyValuation.linkedHoldingNote).font(.r(12)).foregroundStyle(RColors.accent).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("\(p)linked_note")
+            }
             ManualField(label: "Mortgage balance", text: $f.mortgage, id: "\(p)mortgage", number: true)
         case .cash:
             ManualField(label: "Bank or building society", text: $f.broker, id: "\(p)bank")
@@ -454,6 +463,7 @@ private struct ManualEditValuesBody: View {
                 ManualKindFields(f: $f, p: "f_")
                 ManualField(label: "Opened date", text: $f.openedDate, id: "f_opened", hint: "YYYY-MM-DD")
                 ManualField(label: "Opening amount (GBP)", text: $f.openingValue, id: "f_opening", number: true)
+                if f.basisFilledIn { Muted(ManualRules.linkedBasisNote).accessibilityIdentifier("f_basis_note") }
                 Muted("Save as")
                 ManualChipRow(options: [("update", "New value"), ("exit", "Close line")], selected: mode, tagPrefix: "mode_") { mode = $0 }
                 if mode == "update" {

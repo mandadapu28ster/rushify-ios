@@ -81,7 +81,38 @@ enum PostcodeRules {
     }
 }
 
-enum PropertyField: String, CaseIterable { case name, postcode, price, date, deposit, rate, term, overpayment }
+/// The user's own valuation of a home (shared with the linked Holdings line) versus the HM Land Registry UK HPI estimate.
+enum PropertyValuation {
+    static let userSource = "Your valuation"                    // `results.summary.valuation_source` when the user's figure is used
+    static let hpiSource = "HM Land Registry UK HPI"
+    static let maxValue: Decimal = 1_000_000_000                // server: gt 0, le 1,000,000,000
+    static let invalid = "Current valuation must be a positive amount, or leave it empty to use the area estimate."
+    static let tooLarge = "Current valuation cannot be more than £1,000,000,000."
+    static let typedNote = "Your figure. It is also used for this home on your Holdings page."
+    static let emptyNote = "Leave empty to use the area estimate (UK House Price Index), or enter your own figure."
+    static let linkedHoldingNote = "Linked to your Property page: editing this updates the home there too"
+    static let holdingPrefix = "PROP_"
+
+    static func isUserSource(_ source: String?) -> Bool { source == userSource }
+    static func isLinkedHolding(symbol: String?) -> Bool { symbol?.hasPrefix(holdingPrefix) == true }
+    /// "PROP_home-1" -> "home-1".
+    static func propertyId(fromHoldingSymbol symbol: String?) -> String? {
+        guard let s = symbol, isLinkedHolding(symbol: s), s.count > holdingPrefix.count else { return nil }
+        return String(s.dropFirst(holdingPrefix.count))
+    }
+
+    /// The text under the "Current valuation (£)" field.
+    /// - typed figure: it is the user's own;  - empty, editing a home whose current figure is the HPI estimate: show that estimate;  - otherwise the generic hint.
+    static func note(typed: String, isEditing: Bool, summary: PropertySummary?) -> String {
+        if !typed.isEmpty { return typedNote }
+        if isEditing, let s = summary, s.valuationSource == hpiSource, let v = s.currentValuation {
+            return "Area estimate (UK House Price Index): \(PropertyFmt.gbp(v)). Enter your own figure to replace it."
+        }
+        return emptyNote
+    }
+}
+
+enum PropertyField: String, CaseIterable { case name, postcode, price, date, deposit, rate, term, overpayment, valuation }
 
 /// The add/edit form as typed (all strings). `validate` mirrors the server's limits so mistakes are caught before sending.
 struct PropertyForm: Equatable {
@@ -98,6 +129,7 @@ struct PropertyForm: Equatable {
     var term = ""
     var overpayment = ""
     var interestOnly = false
+    var valuation = ""                 // "" = no figure of my own (the area estimate is used)
     var chimnieKey: String?            // kept as stored: the server clears it when it is not sent
 
     /// Defaults for a new home, same as the web.
@@ -110,7 +142,8 @@ struct PropertyForm: Equatable {
                      kind: PropertyKind(rawValue: p.propertyType) ?? .semiDetached,
                      price: PropertyNumbers.plain(p.purchasePrice), date: p.purchaseDate, deposit: PropertyNumbers.plain(p.deposit),
                      rate: PropertyNumbers.plain(p.annualInterestRate), term: String(p.mortgageTermYears),
-                     overpayment: PropertyNumbers.plain(p.monthlyOverpayment), interestOnly: p.isInterestOnly, chimnieKey: p.chimnieApiKey)
+                     overpayment: PropertyNumbers.plain(p.monthlyOverpayment), interestOnly: p.isInterestOnly,
+                     valuation: p.valuationOverride.flatMap { $0 > 0 ? PropertyNumbers.plain($0) : nil } ?? "", chimnieKey: p.chimnieApiKey)
     }
 
     var isNew: Bool { id == nil }
@@ -148,8 +181,20 @@ struct PropertyForm: Equatable {
             if let v = PropertyNumbers.parse(o) { if v < 0 { e[.overpayment] = "Overpayment cannot be negative." } }
             else { e[.overpayment] = "Enter a number, or leave it empty." }
         }
+        if let problem = Self.valuationProblem(valuation) { e[.valuation] = problem }
         return e
     }
+
+    /// nil when empty (no figure of my own) or a positive amount up to the server's limit; never a silent 0.
+    static func valuationProblem(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        guard let v = PropertyNumbers.parse(t), v > 0 else { return PropertyValuation.invalid }
+        return v > PropertyValuation.maxValue ? PropertyValuation.tooLarge : nil
+    }
+
+    /// The figure to send: a number, or nil when the field is empty (which the body turns into an explicit JSON null).
+    var valuationNumber: Decimal? { PropertyNumbers.parse(valuation) }
 
     /// nil when valid, else a problem text. `YYYY-MM`, month 1-12, year 1900 up to the current month.
     static func dateProblem(_ s: String, now: Date, calendar: Calendar) -> String? {
@@ -181,6 +226,8 @@ struct PropertyForm: Equatable {
             "annual_interest_rate": PropertyNumbers.double(rate),
             "monthly_overpayment": PropertyNumbers.double(over),
             "is_interest_only": interestOnly,
+            // Always sent: a number sets my own figure, null clears it (back to the estimate). Leaving the key out would mean "unchanged" on the server.
+            "valuation_override": valuationNumber.map { PropertyNumbers.double($0) as Any } ?? NSNull(),
         ]
         if let k = chimnieKey, !k.isEmpty { body["chimnie_api_key"] = k }
         return body
