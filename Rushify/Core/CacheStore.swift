@@ -12,6 +12,7 @@ protocol CacheStore: Sendable {
     func get(_ key: String) async -> CacheEntry?
     func put(_ entry: CacheEntry) async
     func clear() async
+    func remove(_ key: String) async
 }
 
 actor MemoryCacheStore: CacheStore {
@@ -19,6 +20,7 @@ actor MemoryCacheStore: CacheStore {
     func get(_ key: String) -> CacheEntry? { map[key] }
     func put(_ entry: CacheEntry) { map[entry.key] = entry }
     func clear() { map.removeAll() }
+    func remove(_ key: String) { map[key] = nil }
 }
 
 /// Files in Application Support, one per key. Excluded from iCloud backup and protected until first unlock.
@@ -43,6 +45,7 @@ actor FileCacheStore: CacheStore {
         guard let data = try? JSONEncoder().encode(entry) else { return }
         try? data.write(to: file(entry.key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
+    func remove(_ key: String) { try? FileManager.default.removeItem(at: file(key)) }
     func clear() {
         for f in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: f) }
     }

@@ -57,7 +57,9 @@ extension RushifyUITestCase {
 
     /// Replaces whatever a text field holds with `text`.
     func replaceText(_ field: XCUIElement, _ text: String) {
-        waitFor(field).tap()
+        waitFor(field)
+        clearOfKeyboard(field)
+        field.tap()
         if let current = field.value as? String, !current.isEmpty, current != (field.placeholderValue ?? "") {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
@@ -67,7 +69,19 @@ extension RushifyUITestCase {
     /// Scrolls whatever is in front (a sheet, a list) until the element can be tapped. Unlike `scrollTo` it does not care about the tab bar.
     func scrollIntoView(_ e: XCUIElement, maxSwipes: Int = 8) {
         var n = 0
-        while !(e.exists && e.isHittable) && n < maxSwipes { app.swipeUp(); n += 1 }
+        while !(e.exists && e.isHittable && !isUnderKeyboard(e)) && n < maxSwipes { app.swipeUp(); n += 1 }
+    }
+
+    /// True when the on-screen keyboard overlaps the element (it can still report itself hittable then, and a tap lands on a key or is lost).
+    func isUnderKeyboard(_ e: XCUIElement) -> Bool {
+        let kb = app.keyboards.firstMatch
+        return kb.exists && e.exists && e.frame.maxY > kb.frame.minY
+    }
+
+    /// Scrolls a field that sits under the keyboard up into view before it is tapped (longer forms push fields behind it).
+    func clearOfKeyboard(_ e: XCUIElement, maxSwipes: Int = 4) {
+        var n = 0
+        while isUnderKeyboard(e) && n < maxSwipes { app.swipeUp(velocity: .slow); n += 1 }
     }
 
     /// The accessibility value of an element as text ("1" for an on switch).

@@ -462,3 +462,180 @@ final class PropertyFormUITests: PropertyUITestCase {
         assertGone(el("property_form"), 8); waitFor(el("property_empty"))
     }
 }
+
+/// "Current valuation (£)": the user's own figure instead of the UK HPI estimate (shared with the linked Holdings line).
+final class PropertyValuationUITests: PropertyUITestCase {
+    private let estimateNote = "Area estimate (UK House Price Index): £402,535. Enter your own figure to replace it."
+    private func openSettings(_ scenario: String = "1") {
+        openReadyProperty(scenario)
+        el("property_settings").tap(); waitFor(el("property_form"))
+        scrollIntoView(el("pf_valuation"))
+    }
+    /// An empty text field reports "" (or its placeholder) as its value.
+    private func isEmptyField(_ id: String) -> Bool { let v = value(id); return v.isEmpty || v == el(id).placeholderValue }
+    private func save() { scrollIntoView(el("pf_save")); el("pf_save").tap(); assertGone(el("property_form"), 8) }
+
+    func testFieldIsEmptyAndTheNoteShowsTheAreaEstimateWhenEditing() {
+        openSettings()
+        XCTAssertEqual(el("pf_valuation").label, "Current valuation (£)")
+        XCTAssertTrue(isEmptyField("pf_valuation"), "empty: only the placeholder shows")
+        XCTAssertEqual(el("pf_valuation").placeholderValue, "Automatic area estimate")
+        XCTAssertEqual(label("pf_valuation_note"), estimateNote)
+        XCTAssertFalse(el("pf_use_estimate").exists, "nothing to clear yet")
+        XCTAssertFalse(el("pf_valuation_error").exists)
+    }
+
+    func testANewHomeGetsTheGenericNoteWithoutAnEstimate() {
+        openProperty("property_empty"); waitFor(el("property_add_first")).tap(); waitFor(el("property_form"))
+        scrollIntoView(el("pf_valuation"))
+        XCTAssertEqual(label("pf_valuation_note"), "Leave empty to use the area estimate (UK House Price Index), or enter your own figure.")
+        XCTAssertFalse(el("pf_use_estimate").exists)
+    }
+
+    func testTypingAFigureChangesTheNoteAndShowsTheButtonWhichClearsIt() {
+        openSettings()
+        el("pf_valuation").tap(); el("pf_valuation").typeText("475000")
+        XCTAssertEqual(label("pf_valuation_note"), "Your figure. It is also used for this home on your Holdings page.")
+        waitFor(el("pf_use_estimate")); XCTAssertEqual(el("pf_use_estimate").label, "Use automatic estimate")
+        el("pf_use_estimate").tap()
+        assertGone(el("pf_use_estimate"))
+        XCTAssertTrue(isEmptyField("pf_valuation")); XCTAssertEqual(label("pf_valuation_note"), estimateNote)
+    }
+
+    func testSavingAFigureShowsItOnThePropertyScreenAndReopeningShowsItAgain() {
+        openSettings()
+        el("pf_valuation").tap(); el("pf_valuation").typeText("475000")
+        save()
+        waitFor(el("property_valuation_source"))
+        XCTAssertEqual(label("property_valuation_source"), "Your valuation")
+        let card = el("property_card_valuation").label
+        XCTAssertTrue(card.contains("£475,000") && card.contains("+£125,000 (+35.7%)"), card)
+        scrollTo(el("property_card_equity")); XCTAssertTrue(el("property_card_equity").label.contains("£207,859"), el("property_card_equity").label)
+        scrollTo(el("property_card_ltv")); XCTAssertTrue(el("property_card_ltv").label.contains("56.2%"), el("property_card_ltv").label)
+        scrollTo(el("property_settings")); el("property_settings").tap(); waitFor(el("property_form"))
+        scrollIntoView(el("pf_valuation"))
+        XCTAssertEqual(value("pf_valuation"), "475000", "reopening shows the saved figure")
+        XCTAssertEqual(label("pf_valuation_note"), "Your figure. It is also used for this home on your Holdings page.")
+        waitFor(el("pf_use_estimate"))
+    }
+
+    func testClearingTheFigureAndSavingGoesBackToTheEstimate() {
+        openSettings()
+        el("pf_valuation").tap(); el("pf_valuation").typeText("475000")
+        save(); waitFor(el("property_valuation_source"))
+        scrollTo(el("property_settings")); el("property_settings").tap(); waitFor(el("property_form")); scrollIntoView(el("pf_valuation"))
+        waitFor(el("pf_use_estimate")).tap()
+        save()
+        assertGone(el("property_valuation_source"), 8)
+        XCTAssertTrue(el("property_card_valuation").label.contains("£402,535"), el("property_card_valuation").label)
+        scrollTo(el("property_settings")); el("property_settings").tap(); waitFor(el("property_form")); scrollIntoView(el("pf_valuation"))
+        XCTAssertTrue(isEmptyField("pf_valuation")); XCTAssertEqual(label("pf_valuation_note"), estimateNote)
+    }
+
+    func testInvalidFiguresAreRefusedWithAReasonAndNothingIsSent() {
+        openSettings()
+        for bad in ["0", "abc", "-5"] {
+            replaceText(el("pf_valuation"), bad)
+            scrollIntoView(el("pf_save")); el("pf_save").tap()
+            scrollIntoView(el("pf_valuation_error"))
+            XCTAssertEqual(label("pf_valuation_error"), "Current valuation must be a positive amount, or leave it empty to use the area estimate.", bad)
+            XCTAssertTrue(el("property_form").exists, "the form stays open for '\(bad)'")
+        }
+        replaceText(el("pf_valuation"), "")
+        assertGone(el("pf_valuation_error"), 5)
+        scrollIntoView(el("pf_cancel")); el("pf_cancel").tap(); assertGone(el("property_form"))
+        XCTAssertFalse(el("property_valuation_source").exists, "nothing was saved")
+        XCTAssertTrue(el("property_card_valuation").label.contains("£402,535"))
+    }
+
+    func testANewHomeCanBeAddedWithItsOwnValuation() {
+        openProperty("property_empty"); waitFor(el("property_add_first")).tap(); waitFor(el("property_form"))
+        replaceText(el("pf_postcode"), "OX11 6GS")
+        scrollIntoView(el("pf_valuation")); el("pf_valuation").tap(); el("pf_valuation").typeText("500000")
+        save()
+        waitFor(el("property_valuation_source"))
+        XCTAssertTrue(el("property_card_valuation").label.contains("£500,000"), el("property_card_valuation").label)
+    }
+
+    func testRemoveStillWorksFromTheFormWithAValuationSet() {
+        openSettings()
+        el("pf_valuation").tap(); el("pf_valuation").typeText("475000")
+        scrollIntoView(el("pf_remove")); el("pf_remove").tap()
+        waitFor(app.alerts.firstMatch).buttons["Remove"].firstMatch.tap()
+        assertGone(el("property_form"), 8); waitFor(el("property_empty"))
+    }
+
+    func testTheSourceCaptionIsNotShownForTheAreaEstimate() {
+        openReadyProperty()
+        XCTAssertFalse(el("property_valuation_source").exists)
+    }
+}
+
+/// A Holdings line created by the Property sync ("PROP_home-1": no opened date, no opening amount) is one figure with the Property page.
+final class PropertyLinkedHoldingUITests: PropertyUITestCase {
+    private func openHoldingsLine(_ scenario: String) {
+        launch(scenario); openFromMore("Holdings"); waitFor(el("holdings_list"))
+        let g = el("group_property__manual entry"); scrollTo(g); waitFor(g).tap()
+        let row = el("holding_row_NWRE.1"); scrollTo(row); waitFor(row).tap()
+        waitFor(el("holding_detail"))
+        scrollTo(el("act_values")); el("act_values").tap()
+        waitFor(el("manual_form")); waitFor(el("f_home"))
+    }
+    /// The edit form closes back onto the holding's detail sheet: swipe that down too, then go back to the More list.
+    private func backToMore() {
+        var n = 0
+        while el("holding_detail").exists && n < 4 { app.swipeDown(velocity: .fast); n += 1 }
+        assertGone(el("holding_detail"), 5)
+        app.navigationBars.buttons.firstMatch.tap(); waitFor(app.tabBars.firstMatch)
+    }
+
+    func testALinkedLineShowsTheNoteAndFillsInThePurchaseMonthAndDepositTheServerRequires() {
+        openHoldingsLine("property_linked")
+        XCTAssertEqual(label("f_linked_note"), "Linked to your Property page: editing this updates the home there too")
+        XCTAssertEqual(value("f_home"), "402535")
+        XCTAssertEqual(value("f_opened"), "2022-01-01", "the home's purchase month (fixture: 2022-01), first day")
+        XCTAssertEqual(value("f_opening"), "35000", "the home's cash deposit, not its value")
+        waitFor(el("f_basis_note"))
+    }
+
+    func testEditingTheHomeValueReachesThePropertyScreen() {
+        openHoldingsLine("property_linked")
+        replaceText(el("f_home"), "520000")
+        scrollIntoView(el("form_save")); el("form_save").tap()
+        assertGone(el("manual_form"), 8)
+        backToMore(); openMore("property")
+        waitFor(el("property_valuation_source")); XCTAssertEqual(label("property_valuation_source"), "Your valuation")
+        XCTAssertTrue(el("property_card_valuation").label.contains("£520,000"), el("property_card_valuation").label)
+        scrollTo(el("property_settings")); el("property_settings").tap(); waitFor(el("property_form")); scrollIntoView(el("pf_valuation"))
+        XCTAssertEqual(value("pf_valuation"), "520000")
+    }
+
+    func testAZeroHomeValueIsRefusedBecauseThePropertyPageCouldNotFollow() {
+        openHoldingsLine("property_linked")
+        replaceText(el("f_home"), "0")
+        scrollIntoView(el("form_save")); el("form_save").tap()
+        waitFor(el("form_error")); XCTAssertTrue(label("form_error").contains("Enter a home value above zero"), label("form_error"))
+        XCTAssertTrue(el("manual_form").exists)
+    }
+
+    func testAValuationSavedOnThePropertyPageShowsOnTheHoldingsLine() {
+        launch("property_linked"); openMore("property"); waitFor(el("property_card_valuation"))
+        el("property_settings").tap(); waitFor(el("property_form")); scrollIntoView(el("pf_valuation"))
+        el("pf_valuation").tap(); el("pf_valuation").typeText("475000")
+        scrollIntoView(el("pf_save")); el("pf_save").tap(); assertGone(el("property_form"), 8)
+        backToMore()
+        openMore("holdings")
+        waitFor(el("holdings_list"))
+        let g = el("group_property__manual entry"); scrollTo(g); waitFor(g).tap()
+        let row = el("holding_row_NWRE.1"); scrollTo(row); waitFor(row).tap()
+        waitFor(el("holding_detail")); scrollTo(el("act_values")); el("act_values").tap()
+        waitFor(el("f_home")); XCTAssertEqual(value("f_home"), "475000")
+    }
+
+    func testAnOrdinaryPropertyLineHasNoLinkNote() {
+        openHoldingsLine("1")
+        XCTAssertFalse(el("f_linked_note").exists); XCTAssertFalse(el("f_basis_note").exists)
+        XCTAssertEqual(value("f_home"), "350000"); XCTAssertEqual(value("f_opened"), "2020-01-01")
+    }
+}
+

@@ -16,6 +16,12 @@ struct PropertyItem: Equatable {
     var monthlyOverpayment: Decimal = 0
     var isInterestOnly = false
     var chimnieApiKey: String?
+    /// The user's own current valuation (nil = the UK HPI estimate is used) and when it was set (ISO text).
+    var valuationOverride: Decimal?
+    var valuationOverrideAt: String?
+    /// Every key the server sends for a home that this model reads (a contract test fails when the server adds one that is missing here).
+    static let modelledKeys: Set<String> = ["id", "name", "postcode", "address_line", "uprn", "property_type", "purchase_price", "purchase_date", "deposit",
+        "mortgage_term_years", "annual_interest_rate", "monthly_overpayment", "is_interest_only", "chimnie_api_key", "valuation_override", "valuation_override_at"]
 }
 extension PropertyItem: Decodable {
     init(from decoder: Decoder) throws {
@@ -26,6 +32,7 @@ extension PropertyItem: Decodable {
         mortgageTermYears = f.int("mortgage_term_years") ?? 25; annualInterestRate = f.dec("annual_interest_rate") ?? 0
         monthlyOverpayment = f.dec("monthly_overpayment") ?? 0; isInterestOnly = f.bool("is_interest_only") ?? false
         chimnieApiKey = f.str("chimnie_api_key")
+        valuationOverride = f.dec("valuation_override"); valuationOverrideAt = f.str("valuation_override_at")
     }
 }
 

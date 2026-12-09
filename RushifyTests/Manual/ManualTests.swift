@@ -166,6 +166,53 @@ final class ManualRulesTests: XCTestCase {
         m.label = nil; XCTAssertEqual(ManualRules.formFrom(m).cashType, "Savings account")
         let prop = ManualRules.formFrom(ManualHoldingOut(assetKind: "real_estate", label: "Flat", homeValue: dec("1E+5"))); XCTAssertEqual(prop.label, "Flat"); XCTAssertEqual(prop.homeValue, "100000")
     }
+    // MARK: A line linked to a home on the Property page ("PROP_<id>", created by sync: no opened date, no opening amount)
+
+    private func propLine(opened: String? = nil, opening: String? = nil, symbol: String = "PROP_home-1") -> ManualHoldingOut {
+        ManualHoldingOut(id: 9, assetKind: "real_estate", symbol: symbol, label: "My Home", brokerName: "Property Tracking", currency: "GBP", homeValue: dec("402535"), mortgageBalance: dec("267141.07"), openedDate: opened, openingValueGbp: opening.map(dec))
+    }
+    private func home(date: String = "2022-01", deposit: String = "35000") -> PropertyItem {
+        var h = PropertyItem(); h.id = "home-1"; h.purchaseDate = date; h.deposit = dec(deposit); return h
+    }
+    func testLinkedLineWithoutABasisGetsThePurchaseMonthAndTheDepositFromItsHome() {
+        let f = ManualRules.formFrom(propLine(), home: home(), today: TODAY)
+        XCTAssertTrue(f.linkedToProperty); XCTAssertEqual(f.symbol, "PROP_home-1"); XCTAssertEqual(f.openedDate, "2022-01-01"); XCTAssertEqual(f.openingValue, "35000"); XCTAssertTrue(f.basisFilledIn)
+        XCTAssertNotEqual(f.openedDate, "2026-10-31", "never today"); XCTAssertNotEqual(f.openingValue, "402535", "never the full home value")
+        let b = ok(edit(with(f) { $0.homeValue = "520000" }))
+        XCTAssertEqual(s(b, "home_value"), "520000"); XCTAssertEqual(s(b, "opened_date"), "2022-01-01", "the server answers 400 without these two"); XCTAssertEqual(s(b, "opening_value_gbp"), "35000"); XCTAssertEqual(s(b, "save_mode"), "update")
+    }
+    func testPurchaseMonthInTheFutureIsClampedToTodayAndAZeroDepositIsKept() {
+        let f = ManualRules.formFrom(propLine(), home: home(date: "2027-03", deposit: "0"), today: TODAY)
+        XCTAssertEqual(f.openedDate, "2026-10-31"); XCTAssertEqual(f.openingValue, "0")
+        XCTAssertEqual(ManualRules.formFrom(propLine(), home: home(date: "2026-10"), today: TODAY).openedDate, "2026-10-01")
+        XCTAssertEqual(ManualRules.formFrom(propLine(), home: home(date: "junk"), today: TODAY).openedDate, "", "an unreadable purchase date leaves the field for the user")
+    }
+    func testWithoutTheHomeTheFieldsStayBlankAndTheUserMustFillThemIn() {
+        let f = ManualRules.formFrom(propLine(), home: nil, today: TODAY)
+        XCTAssertEqual(f.openedDate, ""); XCTAssertEqual(f.openingValue, ""); XCTAssertFalse(f.basisFilledIn)
+        XCTAssertEqual(err(edit(f)), "Opened date and opening amount (GBP) are required.")
+        let partial = ManualRules.formFrom(propLine(opened: "2023-03-01"), home: home(), today: TODAY)
+        XCTAssertEqual(partial.openedDate, "2023-03-01", "an existing value is kept"); XCTAssertEqual(partial.openingValue, "35000")
+    }
+    func testLinkedLineKeepsAnExistingBasisAndOtherLinesAreUntouched() {
+        let kept = ManualRules.formFrom(propLine(opened: "2023-03-01", opening: "400000"), home: home(), today: TODAY)
+        XCTAssertEqual(kept.openedDate, "2023-03-01"); XCTAssertEqual(kept.openingValue, "400000"); XCTAssertFalse(kept.basisFilledIn)
+        let other = ManualRules.formFrom(propLine(symbol: "HOLIDAY_LET"), today: TODAY)
+        XCTAssertFalse(other.linkedToProperty); XCTAssertEqual(other.openedDate, ""); XCTAssertEqual(other.openingValue, ""); XCTAssertFalse(other.basisFilledIn, "an ordinary line still has to be filled in by the user")
+        XCTAssertEqual(err(edit(other)), "Opened date and opening amount (GBP) are required.")
+        var closed = propLine(); closed.exitDate = "2026-01-01"; XCTAssertEqual(ManualRules.formFrom(closed, home: home(), today: TODAY).openedDate, "", "a closed line is not edited")
+        var cash = propLine(); cash.assetKind = "cash"; XCTAssertFalse(ManualRules.formFrom(cash, today: TODAY).linkedToProperty)
+    }
+    func testLinkedLineNeedsAHomeValueAboveZeroBecauseTheServerIgnoresZero() {
+        let f = ManualRules.formFrom(propLine(), home: home(), today: TODAY)
+        XCTAssertEqual(err(edit(with(f) { $0.homeValue = "0" })), ManualRules.linkedHomeValueError)
+        XCTAssertEqual(err(edit(with(f) { $0.homeValue = "" })), "Enter valid non-negative home and mortgage values.")
+        _ = ok(edit(with(base(.property)) { $0.homeValue = "0" }))      // an ordinary property line may still be zero
+    }
+    func testTheLinkedNoteTextIsTheWebsText() {
+        XCTAssertEqual(PropertyValuation.linkedHoldingNote, "Linked to your Property page: editing this updates the home there too")
+    }
+
     func testSectorBodyAndTicker() {
         let b = ok(ManualRules.sectorBody(ticker: " AAPL ", sector: " Technology ")); XCTAssertEqual(s(b, "ticker"), "AAPL"); XCTAssertEqual(s(b, "sector"), "Technology")
         XCTAssertEqual(err(ManualRules.sectorBody(ticker: " ", sector: "Energy")), "Invalid ticker"); XCTAssertEqual(err(ManualRules.sectorBody(ticker: "X", sector: " ")), "Sector is required")
@@ -304,6 +351,44 @@ final class ManualViewModelTests: XCTestCase {
         _ = reload
         XCTAssertEqual(vm.details[3]?.cashBalance, 6000)
         let seen = MockURLProtocol.seen(); XCTAssertEqual(seen.map { $0.httpMethod }, ["PATCH", "GET"]); XCTAssertEqual(seen[1].url?.path, "/api/portfolio/manual")
+    }
+    func testEditingALinkedHomeSendsTheBasisForgetsTheSavedPropertyFiguresAndReloadsDetails() async {
+        await env.repo.remember("property_calc_home-1", data: json(#"{"success":true}"#))
+        let stale: Cached<PropertyCalculation>? = await env.repo.propertyCalculationCached("home-1"); XCTAssertNotNil(stale)
+        MockURLProtocol.reset { r in
+            if r.url?.path == "/api/property" { return .init(body: json(#"{"active_property_id":"home-1","properties":[{"id":"home-1","purchase_date":"2022-01","deposit":35000}]}"#)) }
+            return r.httpMethod == "GET" ? .init(body: json(#"[{"id":9,"asset_kind":"real_estate","symbol":"PROP_home-1","label":"My Home","home_value":"402535","mortgage_balance":"267141.07"}]"#)) : .init(body: json("{}"))
+        }
+        await vm.loadDetails().value
+        await vm.loadLinkedHome(holding: 9).value
+        XCTAssertEqual(vm.linkedHomes[9]?.deposit, 35000); XCTAssertTrue(vm.homeChecked.contains(9))
+        let f = ManualRules.formFrom(vm.details[9]!, home: vm.linkedHomes[9], today: TODAY)
+        var edited = f; edited.homeValue = "520000"
+        let before = env.repo.events.version
+        await vm.editValues(9, ManualRules.nonListedEdit(.init(form: edited, exited: false, showOnChart: true), today: TODAY), onDone: { [unowned self] in env.repo.notifyChanged(); done += 1 })?.value
+        let patch = MockURLProtocol.seen().first { $0.httpMethod == "PATCH" }!
+        XCTAssertEqual(patch.url?.path, "/api/portfolio/manual/9")
+        let b = bodyObj(patch); XCTAssertEqual(b["home_value"] as? String, "520000"); XCTAssertEqual(b["opened_date"] as? String, "2022-01-01"); XCTAssertEqual(b["opening_value_gbp"] as? String, "35000")
+        let gone: Cached<PropertyCalculation>? = await env.repo.propertyCalculationCached("home-1"); XCTAssertNil(gone, "the Property screen cannot show the old figure from its cache")
+        XCTAssertEqual(done, 1); await syncWait("event") { self.env.repo.events.version > before }
+    }
+    func testAnUnreadablePropertyListLeavesTheFieldsBlank() async {
+        MockURLProtocol.reset { r in
+            if r.url?.path == "/api/property" { return .init(status: 403, body: json(#"{"detail":"Property Beta is not enabled for your account."}"#)) }
+            return .init(body: json(#"[{"id":9,"asset_kind":"real_estate","symbol":"PROP_home-1","home_value":"402535"}]"#))
+        }
+        await vm.loadDetails().value; await vm.loadLinkedHome(holding: 9).value
+        XCTAssertNil(vm.linkedHomes[9]); XCTAssertTrue(vm.homeChecked.contains(9), "the form still opens")
+        let f = ManualRules.formFrom(vm.details[9]!, home: vm.linkedHomes[9], today: TODAY)
+        XCTAssertEqual(f.openedDate, ""); XCTAssertEqual(f.openingValue, "")
+    }
+    func testEditingAnOrdinaryLineLeavesThePropertyCacheAlone() async {
+        await env.repo.remember("property_calc_home-1", data: json(#"{"success":true}"#))
+        MockURLProtocol.reset { r in r.httpMethod == "GET" ? .init(body: json(#"[{"id":3,"asset_kind":"other","label":"Car","other_value":"5"}]"#)) : .init(body: json("{}")) }
+        await vm.loadDetails().value
+        var f = ManualRules.formFrom(vm.details[3]!, today: TODAY); f.openedDate = "2020-01-01"; f.openingValue = "1"
+        await vm.editValues(3, ManualRules.nonListedEdit(.init(form: f, exited: false, showOnChart: true), today: TODAY), onDone: onDone)?.value
+        let kept: Cached<PropertyCalculation>? = await env.repo.propertyCalculationCached("home-1"); XCTAssertNotNil(kept)
     }
     func testSessionExpiryOnAWriteIsReportedNotCrashed() async {
         stub(401, #"{"detail":"Not authenticated"}"#)

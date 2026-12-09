@@ -81,6 +81,12 @@ final class PropertyViewModel: ObservableObject {
         loadTask = Task { [weak self] in await self?.reload(target: nil, showCached: true) }
     }
 
+    /// Another screen changed data (a Holdings edit of the linked home, a sync): reload this screen's figures unless a reload is already running.
+    func dataChanged() async {
+        guard phase != .loading, !refreshing, loadTask != nil else { return }
+        await reload(target: activeId, showCached: false)
+    }
+
     /// "Sync Live Data" and pull to refresh.
     func refresh() async { await reload(target: activeId, showCached: false) }
 
@@ -140,6 +146,7 @@ final class PropertyViewModel: ObservableObject {
         do {
             let l = try await repo.propertySave(payload)
             list = l
+            repo.notifyChanged()     // the server also updates the linked Holdings line (and the dashboard cache), so those screens reload
             await reload(target: form.id, showCached: false)
             return nil
         } catch { return "Failed to save property: \(PropertyMessages.text(error))" }
