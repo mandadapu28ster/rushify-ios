@@ -13,6 +13,7 @@ struct SessionState: Equatable {
     /// so printing or logging a state cannot leak it.
     var hasRefreshToken = false
     var accessExpiresAt: Date?
+    var accessLifetime: TimeInterval?
     var lastRefreshAt: Date?
     var refreshExpiresAt: Date?
     var sessionExpiresAt: Date?
@@ -42,6 +43,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         // until the server rejects it, then the normal sign-in shows.
         st.hasRefreshToken = !(secrets.get(K.refresh) ?? "").isEmpty && st.token != nil
         st.accessExpiresAt = store.get(K.accessExp).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+        st.accessLifetime = store.get(K.accessLife).flatMap(Double.init)
         st.lastRefreshAt = store.get(K.lastRefresh).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
         st.refreshExpiresAt = store.get(K.refreshExp).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
         st.sessionExpiresAt = store.get(K.sessionExp).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
@@ -75,7 +77,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
 
     private func clearAuthExtras() {
         secrets.put(K.refresh, nil)
-        [K.accessExp, K.lastRefresh, K.refreshExp, K.sessionExp].forEach { store.put($0, nil) }
+        [K.accessExp, K.accessLife, K.lastRefresh, K.refreshExp, K.sessionExp].forEach { store.put($0, nil) }
     }
 
     private func storeTokens(_ t: TokenResponse, now: Date, into s: inout SessionState) {
@@ -84,6 +86,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         secrets.put(K.token, t.accessToken)
         let accessExp = t.expiresIn.map { now.addingTimeInterval($0) }
         func put(_ k: String, _ d: Date?) { store.put(k, d.map { String($0.timeIntervalSince1970) }) }
+        store.put(K.accessLife, t.expiresIn.map { String($0) }); s.accessLifetime = t.expiresIn
         put(K.accessExp, accessExp); put(K.refreshExp, t.refreshExpiresAt); put(K.sessionExp, t.sessionExpiresAt)
         put(K.lastRefresh, t.refreshToken == nil ? nil : now)
         s.token = t.accessToken; s.hasRefreshToken = t.refreshToken != nil
@@ -122,7 +125,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         var s = _current
         s.token = token; s.userId = me.id; s.username = me.username; s.role = me.role; s.baseCurrency = me.baseCurrency; s.expired = false
         s.propertyBetaEnabled = me.propertyBetaEnabled
-        s.hasRefreshToken = false; s.accessExpiresAt = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
+        s.hasRefreshToken = false; s.accessExpiresAt = nil; s.accessLifetime = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
         publish(s)
     }
 
@@ -141,7 +144,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard _current.token != nil else { return false }
         secrets.put(K.token, nil); clearAuthExtras()
-        var s = _current; s.token = nil; s.expired = true; s.hasRefreshToken = false; s.accessExpiresAt = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
+        var s = _current; s.token = nil; s.expired = true; s.hasRefreshToken = false; s.accessExpiresAt = nil; s.accessLifetime = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
         publish(s)
         return true
     }
@@ -151,7 +154,7 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
         secrets.put(K.token, nil); clearAuthExtras()
         [K.userId, K.username, K.role, K.propertyBeta].forEach { store.put($0, nil) }
         var s = _current; s.token = nil; s.userId = nil; s.username = nil; s.role = nil; s.propertyBetaEnabled = false; s.expired = false
-        s.hasRefreshToken = false; s.accessExpiresAt = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
+        s.hasRefreshToken = false; s.accessExpiresAt = nil; s.accessLifetime = nil; s.lastRefreshAt = nil; s.refreshExpiresAt = nil; s.sessionExpiresAt = nil
         publish(s)
     }
 
@@ -178,6 +181,6 @@ final class SessionManager: ObservableObject, @unchecked Sendable {
     private enum K {
         static let server = "server", token = "token", userId = "user_id", username = "username", ccy = "ccy"
         static let propertyBeta = "property_beta", role = "role", ack = "ack:", hide = "hide"
-        static let refresh = "refresh_token", accessExp = "access_exp", lastRefresh = "last_refresh", refreshExp = "refresh_exp", sessionExp = "session_exp"
+        static let refresh = "refresh_token", accessExp = "access_exp", accessLife = "access_life", lastRefresh = "last_refresh", refreshExp = "refresh_exp", sessionExp = "session_exp"
     }
 }

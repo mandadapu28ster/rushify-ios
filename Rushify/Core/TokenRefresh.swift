@@ -11,11 +11,18 @@ enum AuthPolicy {
     /// Server codes (`detail.code` of a 401 from api/auth/refresh) that end the session.
     static let signOutCodes: Set<String> = ["invalid", "expired", "reused", "revoked", "inactive"]
 
+    /// The leeway for a token that lives `lifetime` seconds: 120 s, but never more than a quarter of the lifetime, so a
+    /// short-lived token (a server set to 1 minute) is not refreshed on every single request.
+    static func leeway(forLifetime lifetime: TimeInterval?) -> TimeInterval {
+        guard let l = lifetime, l > 0 else { return leeway }
+        return min(leeway, l / 4)
+    }
+
     /// Proactive refresh on launch / foreground / before a request. Old sessions (no refresh token) never refresh.
-    static func needsRefresh(hasRefreshToken: Bool, accessExpiresAt: Date?, now: Date) -> Bool {
+    static func needsRefresh(hasRefreshToken: Bool, accessExpiresAt: Date?, accessLifetime: TimeInterval? = nil, now: Date) -> Bool {
         guard hasRefreshToken else { return false }
         guard let exp = accessExpiresAt else { return true }      // expiry unknown: be safe and refresh
-        return exp.timeIntervalSince(now) <= leeway
+        return exp.timeIntervalSince(now) <= leeway(forLifetime: accessLifetime)
     }
 
     /// What a refresh answer means for the session.
@@ -90,7 +97,7 @@ final class TokenRefresher: @unchecked Sendable {
     /// Refreshes when the access token is expired or about to be. Launch / foreground entry point.
     @discardableResult func refreshIfNeeded() async -> Outcome {
         let s = session.current
-        guard AuthPolicy.needsRefresh(hasRefreshToken: s.hasRefreshToken, accessExpiresAt: s.accessExpiresAt, now: clock()) else { return .notApplicable }
+        guard AuthPolicy.needsRefresh(hasRefreshToken: s.hasRefreshToken, accessExpiresAt: s.accessExpiresAt, accessLifetime: s.accessLifetime, now: clock()) else { return .notApplicable }
         return await refresh()
     }
 

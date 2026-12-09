@@ -70,6 +70,14 @@ final class AuthPolicyTests: XCTestCase {
         XCTAssertFalse(need(-500, refresh: false), "an old session without a refresh token never refreshes")
     }
 
+    func testShortLivedTokensUseAProportionalLeewayInsteadOfRefreshingEveryRequest() {
+        func need(_ left: TimeInterval, life: TimeInterval?) -> Bool { AuthPolicy.needsRefresh(hasRefreshToken: true, accessExpiresAt: t0.addingTimeInterval(left), accessLifetime: life, now: t0) }
+        XCTAssertEqual(AuthPolicy.leeway(forLifetime: 60), 15); XCTAssertEqual(AuthPolicy.leeway(forLifetime: 3600), 120); XCTAssertEqual(AuthPolicy.leeway(forLifetime: nil), 120)
+        XCTAssertFalse(need(59, life: 60), "a fresh 60 s token is not refreshed straight away")
+        XCTAssertTrue(need(15, life: 60)); XCTAssertTrue(need(0, life: 60))
+        XCTAssertTrue(need(100, life: nil), "unknown lifetime keeps the 120 s leeway")
+    }
+
     func testOnlyTheFiveCodesSignTheUserOut() {
         for code in ["invalid", "expired", "reused", "revoked", "inactive"] {
             XCTAssertEqual(AuthPolicy.verdict(status: 401, body: FakeRefreshTransport.rejected(code).data), .signOut(code: code), code)
